@@ -5,7 +5,7 @@ import RewordCore
 import SwiftUI
 
 extension KeyboardShortcuts.Name {
-    static let rewrite = Self("rewrite", default: .init(.r, modifiers: [.option, .command]))
+    static let rewrite = Self("rewrite", default: .init(.r, modifiers: [.control, .option]))
     static let debugWindow = Self("debugWindow", default: .init(.d, modifiers: [.option, .command]))
 }
 
