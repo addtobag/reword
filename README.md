@@ -50,7 +50,8 @@ No API key, no account, no tracking.
 
 ## Using it
 
-- Highlight text, press **⌃⌥R**. A popup appears near the mouse.
+- Highlight text, press **⌃⌥R**. A popup appears near the mouse. (It used to be ⌥⌘R; updating moves
+  that to ⌃⌥R once. Any other shortcut you set is kept, and you can change it in Settings.)
 - **Return** replaces with Polished. **1**, **2**, **3** replace with that version. **Esc** closes.
 - **Copy** puts that version on the clipboard. **Replace** pastes it over your highlighted text and then
   puts your clipboard back as it was (unless you've copied something else in the meantime).
