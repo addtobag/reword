@@ -3,12 +3,14 @@
 // behind the two icons, and the app's blue for the arrow.
 //
 // Usage: swift scripts/make-dmg-background.swift <output-folder>
-//   -> background.png (640×400) and background@2x.png
-// The icon positions here must match scripts/dmg-settings.py.
+//   -> background.png (640×420) and background@2x.png
+// The icon positions here must match scripts/dmg-settings.py. Everything that matters sits in the top
+// ~290 points: Finder may show its tab, path and status bars (the user's own setting), which take ~120
+// points off the window. The hint line underneath only shows when those bars are hidden.
 import AppKit
 
 let out = URL(fileURLWithPath: CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : ".")
-let size = CGSize(width: 640, height: 400)
+let size = CGSize(width: 640, height: 420)
 
 // Same colours as the snapshot wallpaper (Snapshotter.wallpaperGradient) and the app's accent (#007AFF).
 let wallpaper = NSGradient(colors: [NSColor(srgbRed: 0.23, green: 0.44, blue: 0.85, alpha: 1),
@@ -17,7 +19,7 @@ let wallpaper = NSGradient(colors: [NSColor(srgbRed: 0.23, green: 0.44, blue: 0.
 let accent = NSColor(srgbRed: 0.0, green: 0.478, blue: 1.0, alpha: 1)
 let shadow = NSColor(srgbRed: 10 / 255, green: 30 / 255, blue: 80 / 255, alpha: 1)
 
-/// Draws on a 640×400 grid, y down (like Finder's icon positions).
+/// Draws on a 640×420 grid, y down (like Finder's icon positions).
 func draw() {
     let ctx = NSGraphicsContext.current!.cgContext
     ctx.translateBy(x: 0, y: size.height)
@@ -27,7 +29,7 @@ func draw() {
     wallpaper.draw(in: CGRect(origin: .zero, size: size), angle: 32)
 
     // Frosted glass card behind the icons and their labels (Finder draws labels in dark text).
-    let card = CGRect(x: 48, y: 104, width: 544, height: 232)
+    let card = CGRect(x: 48, y: 78, width: 544, height: 206)
     let cardPath = NSBezierPath(roundedRect: card, xRadius: 28, yRadius: 28)
     ctx.saveGState()
     ctx.setShadow(offset: CGSize(width: 0, height: 12), blur: 36, color: shadow.withAlphaComponent(0.22).cgColor)
@@ -38,9 +40,9 @@ func draw() {
     cardPath.lineWidth = 1
     cardPath.stroke()
 
-    // Arrow from Reword (160, 205) to Applications (480, 205): a gentle curve, like the icon's mark.
-    let start = CGPoint(x: 254, y: 210), end = CGPoint(x: 382, y: 210)
-    let c1 = CGPoint(x: 290, y: 184), c2 = CGPoint(x: 346, y: 184)
+    // Arrow from Reword (160, 166) to Applications (480, 166): a gentle curve, like the icon's mark.
+    let start = CGPoint(x: 254, y: 171), end = CGPoint(x: 382, y: 171)
+    let c1 = CGPoint(x: 290, y: 145), c2 = CGPoint(x: 346, y: 145)
     let arrow = NSBezierPath()
     arrow.move(to: start)
     arrow.curve(to: end, controlPoint1: c1, controlPoint2: c2)
@@ -80,8 +82,8 @@ func draw() {
         NSAttributedString(string: string, attributes: attrs).draw(in: CGRect(x: 0, y: -size * 0.3, width: 640, height: size * 1.6))
         ctx.restoreGState()
     }
-    text("Drag Reword into Applications", size: 22, weight: .semibold, alpha: 1, y: 66)
-    text("Then open Reword from your Applications folder.", size: 13, weight: .medium, alpha: 0.9, y: 372)
+    text("Drag Reword into Applications", size: 22, weight: .semibold, alpha: 1, y: 44)
+    text("Then open Reword from your Applications folder.", size: 13, weight: .medium, alpha: 0.9, y: 330)
 }
 
 func write(scale: CGFloat, name: String) throws {
