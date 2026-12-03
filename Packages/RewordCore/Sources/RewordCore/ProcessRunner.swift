@@ -52,6 +52,7 @@ public struct ProcessRunner: ProcessRunning {
         outPipe.fileHandleForReading.readabilityHandler = { box.appendOut($0.availableData) }
         errPipe.fileHandleForReading.readabilityHandler = { box.appendErr($0.availableData) }
         let timedOut = Flag()
+        let reaped = Flag()
         let grace = killGrace
 
         return try await withTaskCancellationHandler {
@@ -59,7 +60,7 @@ public struct ProcessRunner: ProcessRunning {
                 // Timer first, so a child that never reads stdin still times out. On timeout, stop the group;
                 // the waitpid thread below reports the timeout once the child has really gone (at most `grace` later).
                 DispatchQueue.global().asyncAfter(deadline: .now() + timeout) {
-                    if timedOut.setIfFirst() { Self.stop(processGroup: pid, grace: grace) }
+                    if timedOut.setIfFirst() { Self.stop(processGroup: pid, grace: grace, reaped: reaped) }
                 }
 
                 // Write stdin off the calling thread; a full pipe blocks until the child reads.
@@ -72,6 +73,11 @@ public struct ProcessRunner: ProcessRunning {
                 DispatchQueue.global().async {
                     var status: Int32 = 0
                     while waitpid(pid, &status, 0) == -1 && errno == EINTR {}
+                    // claude has exited: stop anything it left behind in its group straight away, so no leftover
+                    // child holds stdout/stderr open (which would block readToEnd below). Done before marking
+                    // reaped, so the pgid can't have been reused yet by anything of ours.
+                    kill(-pid, SIGKILL)
+                    reaped.setIfFirst()
                     outPipe.fileHandleForReading.readabilityHandler = nil
                     errPipe.fileHandleForReading.readabilityHandler = nil
                     // Claim the flag: if the timer got there first this run timed out; otherwise the
@@ -88,15 +94,16 @@ public struct ProcessRunner: ProcessRunning {
             }
         } onCancel: {
             // The waitpid thread resumes the caller once the child has gone.
-            Self.stop(processGroup: pid, grace: grace)
+            Self.stop(processGroup: pid, grace: grace, reaped: reaped)
         }
     }
 
-    /// SIGTERM to the whole group, then SIGKILL if anything is still there after `grace`.
-    static func stop(processGroup pid: pid_t, grace: TimeInterval) {
+    /// SIGTERM to the whole group, then SIGKILL after `grace` unless claude has already been reaped
+    /// (in which case its group was already killed, and the pid may since belong to something else).
+    static func stop(processGroup pid: pid_t, grace: TimeInterval, reaped: Flag) {
         kill(-pid, SIGTERM)
         DispatchQueue.global().asyncAfter(deadline: .now() + grace) {
-            kill(-pid, SIGKILL)
+            if !reaped.isSet { kill(-pid, SIGKILL) }
         }
     }
 
@@ -150,9 +157,10 @@ private final class OutputBox: @unchecked Sendable {
     var err: String { lock.withLock { String(decoding: errData, as: UTF8.self) } }
 }
 
-private final class Flag: @unchecked Sendable {
+final class Flag: @unchecked Sendable {
     private let lock = NSLock()
     private var value = false
+    var isSet: Bool { lock.withLock { value } }
     /// Sets the flag; returns true only for the first caller.
     @discardableResult func setIfFirst() -> Bool {
         lock.withLock {

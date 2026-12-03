@@ -109,6 +109,8 @@ final class AppController {
         }
         isBusy = true
         defer { isBusy = false }
+        // A new grab replaces whatever popup was showing (and cancels its rewrite).
+        closePopup()
 
         refreshAccessibility()
         let front = NSWorkspace.shared.frontmostApplication
@@ -152,13 +154,14 @@ final class AppController {
     }
 
     func copy(_ style: RewriteStyle) {
-        guard let text = popup.rewrites?[style] else { return }
+        guard !isBusy, let text = popup.rewrites?[style] else { return }
         SelectionService.copyToClipboard(text)
         closePopup()
     }
 
     func replace(_ style: RewriteStyle) {
-        guard let text = popup.rewrites?[style] else { return }
+        // Ignored while a grab or another Replace is using the clipboard.
+        guard !isBusy, let text = popup.rewrites?[style] else { return }
         let app = sourceApp
         closePopup()
         isBusy = true

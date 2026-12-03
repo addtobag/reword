@@ -84,6 +84,21 @@ final class RewriterTests: XCTestCase {
         XCTAssertNotEqual(kill(grandchild, 0), 0, "grandchild \(grandchild) still running")
     }
 
+    func testLeftoverChildDoesNotHoldOutputOpenAfterExit() async throws {
+        // claude exits but leaves a background child holding stdout: the result must come back promptly
+        // and the leftover must be killed.
+        let pidFile = FileManager.default.temporaryDirectory.appendingPathComponent("reword-left-\(UUID().uuidString)").path
+        let script = "sleep 30 & echo $! > '\(pidFile)'; echo done"
+        let start = Date()
+        let result = try await ProcessRunner().run(executable: URL(fileURLWithPath: "/bin/sh"), arguments: ["-c", script], stdin: "",
+                                                   environment: [:], workingDirectory: URL(fileURLWithPath: "/tmp"), timeout: 10)
+        XCTAssertLessThan(Date().timeIntervalSince(start), 3)
+        XCTAssertEqual(result.stdout, "done\n")
+        let leftover = try XCTUnwrap(Int32(String(contentsOfFile: pidFile, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)))
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertNotEqual(kill(leftover, 0), 0, "leftover child \(leftover) still running")
+    }
+
     func testChildThatNeverReadsStdinStillTimesOutAndDoesNotCrash() async throws {
         // 1 MB of stdin to a child that exits without reading: the write gets EPIPE, not a crash.
         let big = String(repeating: "x", count: 1_000_000)
