@@ -51,6 +51,8 @@ check it or build it yourself.
 
 - Highlight text, press **⌃⌥R**. A popup appears near the mouse. (It used to be ⌥⌘R; updating moves
   that to ⌃⌥R once. Any other shortcut you set is kept, and you can change it in Settings.)
+- **/** (or **Add a note**) lets you say what should change, e.g. "make it warmer". Press Return and Reword
+  rewrites with your note.
 - **Return** replaces with Polished. **1**, **2**, **3** replace with that version. **Esc** closes.
 - **Copy** puts that version on the clipboard. **Replace** pastes it over your highlighted text and then
   puts your clipboard back as it was (unless you've copied something else in the meantime). On Concise
@@ -99,7 +101,7 @@ saved.
 - **"Not logged in"**: run `claude` (or `codex login`, then Sign in with ChatGPT) in Terminal.
 - **"You've hit your ChatGPT usage limit"**: your plan's limit is used up for now. Wait for it to reset,
   or switch to Claude in Settings → AI.
-- **The shortcut stopped working after an update**: versions before 0.3 weren't signed with a Developer
+- **The shortcut stopped working after an update**: versions before 0.4 weren't signed with a Developer
   ID, so macOS may treat the update as a new app. In Privacy & Security → Accessibility, remove Reword
   with the − button and turn it on again. This only happens once.
 
