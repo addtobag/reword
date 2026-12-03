@@ -1,60 +1,47 @@
-# Reword
+<p align="center">
+  <img src="docs/icon.png" width="128" height="128" alt="Reword icon">
+</p>
 
-A small macOS menu bar app. Highlight text in any app, press **⌥⌘R**, and pick one of three versions
-(Polished, Concise, Detailed) that fix the grammar but still sound like you. Copy it, or Replace the
-highlighted text. Rewriting runs through Claude Code (`claude -p`) on this Mac, so it uses your existing
-Claude subscription. No API key.
+<h1 align="center">Reword</h1>
 
-The full brief is in [docs/PLAN.md](docs/PLAN.md).
+<p align="center">
+  Highlight text anywhere on your Mac, press <b>⌥⌘R</b>, and get three better versions that still sound like you.
+  <br><br>
+  <a href="https://github.com/addtobag/reword/releases/latest/download/Reword.zip"><b>Download for Mac</b></a>
+  ·
+  macOS 14 or later · Apple silicon and Intel · Free
+</p>
 
-## Download
+<p align="center">
+  <img src="docs/screens/popup-three-versions.png" width="508" alt="The Reword popup showing Polished, Concise and Detailed versions">
+</p>
 
-**[Download Reword for Mac](https://github.com/addtobag/reword/releases/latest/download/Reword.zip)** (macOS 14+, Apple silicon and Intel),
-or see the page at **https://addtobag.github.io/reword/** for install steps. The app isn't signed with an Apple developer
-account, so the first time you open it go to System Settings → Privacy & Security and click **Open Anyway**.
+Reword is a small menu bar app. It fixes grammar, spelling and clumsy wording, but keeps your words and
+your tone. No "I hope this finds you well", no buzzwords, no em dashes. It works in any app you can
+highlight text in: Mail, Outlook, Teams, Slack, your browser.
 
-To make a new release: bump `MARKETING_VERSION` in `project.yml`, run `scripts/package.sh` (makes a universal
-`dist/Reword.zip`), then `gh release create v<version> dist/Reword.zip`. The site is `docs/index.html`, served by
-GitHub Pages from `main` /docs.
+- **Polished**: grammar and spelling fixed, as close to what you wrote as possible.
+- **Concise**: the same, tighter.
+- **Detailed**: a little fuller where the original was too brief.
 
-## What you need
+Rewriting runs through [Claude Code](https://claude.com/claude-code) on your Mac, so it uses the Claude
+subscription you already have. No API key, no account, no tracking.
 
-- macOS 14 or later
-- Xcode (to build) and [XcodeGen](https://github.com/yonaskolb/XcodeGen): `brew install xcodegen`
-- Claude Code installed and logged in: run `claude` once in Terminal and sign in
+## Install
 
-## Build and run
+1. **Install Claude Code** if you haven't ([setup guide](https://docs.claude.com/en/docs/claude-code/setup)),
+   then run `claude` once in Terminal and sign in.
+2. **[Download Reword.zip](https://github.com/addtobag/reword/releases/latest/download/Reword.zip)**, open it,
+   and drag **Reword** into your **Applications** folder.
+3. **Open Reword.** The first time, macOS says it can't check the app. Click **Done**, then go to
+   **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
+4. **Allow Accessibility.** Reword asks for this so it can copy your highlighted text and paste the new
+   version. Click **Open System Settings** and turn on **Reword**. The menu shows "Ready" straight away.
+5. Highlight some text anywhere and press **⌥⌘R**.
 
-```sh
-scripts/build.sh              # makes Reword.xcodeproj and builds build/Build/Products/Debug/Reword.app
-open build/Build/Products/Debug/Reword.app
-```
-
-For everyday use, build Release and copy it to Applications (start at login works best from there):
-
-```sh
-scripts/build.sh Release
-cp -R build/Build/Products/Release/Reword.app /Applications/
-open /Applications/Reword.app
-```
-
-To work in Xcode: run `xcodegen generate`, then open `Reword.xcodeproj`. The `.xcodeproj` is generated
-from `project.yml` and isn't kept in git.
-
-Reword lives in the menu bar (the lines-and-arrow icon). It has no Dock icon. Quit it from its menu.
-
-## Grant Accessibility (once)
-
-Reword sends ⌘C and ⌘V to the app you're in, which macOS only allows with Accessibility permission.
-
-1. The first time Reword starts, macOS asks. Click **Open System Settings**.
-   (Or use **Open System Settings…** in Reword's menu or Settings → General.)
-2. In **Privacy & Security → Accessibility**, turn on **Reword**.
-3. Reword notices straight away; the menu shows "Ready".
-
-Because the app is signed locally, not by a developer account, macOS may treat each new build as a
-new app. If the shortcut stops working after a rebuild, remove Reword from the Accessibility list with
-the − button and turn it on again.
+> **Why the warning?** Reword isn't signed with a paid Apple developer account, so macOS can't vouch for
+> it. The full source is here if you'd like to check it or build it yourself. If you prefer Terminal,
+> this does the same as **Open Anyway**: `xattr -dr com.apple.quarantine /Applications/Reword.app`
 
 ## Using it
 
@@ -66,36 +53,70 @@ the − button and turn it on again.
   leaves the new version on your clipboard.
 - Clipboard-history apps (Maccy, Paste, Raycast and others) are told to skip Reword's temporary clipboard
   items.
-- **⌥⌘D** opens the Debug Rewrite window: paste text and see what comes back.
 
-Settings (from the menu, or ⌘, while the menu is open):
+Reword lives in the menu bar and has no Dock icon. Quit it from its menu.
+
+<p align="center">
+  <img src="docs/screens/menu-bar-menu-ready.png" width="338" alt="Reword's menu bar menu">
+</p>
+
+## Teach it your voice
+
+Settings (from the menu, or **⌘,** while the menu is open):
 
 - **General**: the shortcut, start at login, Accessibility status.
-- **My Voice**: a few lines on how you write, and up to three real messages you've sent.
-  These are sent with every rewrite.
+- **My Voice**: a few lines on how you write, and up to three real messages you've sent. These are sent
+  with every rewrite so it matches how you sound.
 - **Claude**: model (Sonnet by default), where the `claude` command is, and a login check.
 
-Settings are kept in the app's preferences on this Mac (UserDefaults). Nothing else is stored.
+<p align="center">
+  <img src="docs/screens/settings-my-voice.png" width="600" alt="My Voice settings">
+</p>
 
-## Tests
+Only your settings are saved, on your Mac. Your text goes to Claude to be rewritten and isn't stored.
+Reword runs `claude` with no tools, no MCP servers and no user or project settings, so your Claude Code
+hooks never see your text and your CLAUDE.md files don't change how it writes.
+
+## Troubleshooting
+
+- **"Claude Code not found"**: open Settings → Claude and set where the `claude` command is. Run
+  `which claude` in Terminal to find it.
+- **"Not logged in"**: run `claude` in Terminal and sign in.
+- **The shortcut stopped working after an update**: macOS may treat a new version as a new app. In
+  Privacy & Security → Accessibility, remove Reword with the − button and turn it on again.
+
+More screens are in [docs/screens](docs/screens).
+
+## Build from source
+
+You need Xcode and [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`).
+
+```sh
+scripts/build.sh Release
+cp -R build/Build/Products/Release/Reword.app /Applications/
+open /Applications/Reword.app
+```
+
+`scripts/build.sh` with no argument builds Debug. To work in Xcode, run `xcodegen generate` and open
+`Reword.xcodeproj`. The `.xcodeproj` is generated from `project.yml` and isn't kept in git.
+
+**⌥⌘D** opens the Debug Rewrite window: paste text and see what comes back.
+
+### Tests
 
 ```sh
 scripts/test.sh     # unit tests: prompt building, JSON parsing, error handling, settings
-```
-
-Other checks:
-
-```sh
 echo "hey can u send me the deck by fri, cheers" | scripts/smoke.sh   # one real rewrite via claude
 scripts/snapshot.sh docs/screens                                       # renders every screen to PNGs
 ```
 
-Reword runs `claude` with no tools, no MCP servers and no user or project settings, so your Claude Code
-hooks never see your text and your CLAUDE.md files don't change how it writes.
+### Making a release
 
-Current screenshots are in `docs/screens/`.
+Bump `MARKETING_VERSION` in `project.yml`, run `scripts/package.sh` (builds a universal
+`dist/Reword.zip`), then `gh release create v<version> dist/Reword.zip`. The download link always points
+at the latest release's `Reword.zip`.
 
-## How it fits together
+### How it fits together
 
 - `Packages/RewordCore`: everything that can be tested without the UI. `PromptBuilder` (voice rules,
   style note, samples), `Rewriter` (runs `claude -p --output-format json` once for all three versions,
@@ -103,3 +124,5 @@ Current screenshots are in `docs/screens/`.
 - `Reword/App`: the app. `AppController` runs the flow; `PopupPanel` is the floating window.
 - `Reword/Services`: clipboard save/restore, ⌘C/⌘V, Accessibility, start at login.
 - `Reword/Views`: all the screens. Colours and sizes are in `Theme.swift`.
+
+The original brief is in [docs/PLAN.md](docs/PLAN.md).
