@@ -1,3 +1,4 @@
+import KeyboardShortcuts
 import SwiftUI
 
 /// Small rounded key label, e.g. "esc", "↩", "1".
@@ -48,21 +49,23 @@ struct ErrorIcon: View {
 struct PopupButtonStyle: ButtonStyle {
     var prominent = false
     var large = false
+    /// Accent-coloured text on a normal button, e.g. "Set location…".
+    var tinted = false
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.system(size: large ? Theme.body : Theme.small, weight: .medium))
-            .foregroundStyle(prominent ? Color.white : Theme.text)
+            .foregroundStyle(prominent ? Color.white : tinted ? Theme.accent : Theme.text)
             .padding(.horizontal, large ? 12 : 9)
-            .frame(height: large ? 24 : 22)
+            .frame(height: large ? Theme.buttonHeightLarge : Theme.buttonHeight)
             .background(
-                RoundedRectangle(cornerRadius: 6)
-                    .fill(prominent ? Theme.accent : Color(nsColor: .controlColor))
+                RoundedRectangle(cornerRadius: Theme.buttonRadius)
+                    .fill(prominent ? Theme.accent : Theme.buttonFill)
                     .shadow(color: .black.opacity(0.08), radius: 0.5, y: 0.5)
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 6)
-                    .strokeBorder(prominent ? Color.clear : Theme.separator, lineWidth: 0.5)
+                RoundedRectangle(cornerRadius: Theme.buttonRadius)
+                    .strokeBorder(prominent ? Color.clear : Theme.buttonBorder, lineWidth: 1)
             )
             .brightness(configuration.isPressed ? -0.06 : 0)
             .contentShape(Rectangle())
@@ -74,6 +77,7 @@ extension ButtonStyle where Self == PopupButtonStyle {
     static var popupProminent: PopupButtonStyle { PopupButtonStyle(prominent: true) }
     static var popupLarge: PopupButtonStyle { PopupButtonStyle(large: true) }
     static var popupLargeProminent: PopupButtonStyle { PopupButtonStyle(prominent: true, large: true) }
+    static var popupLargeTinted: PopupButtonStyle { PopupButtonStyle(large: true, tinted: true) }
 }
 
 /// A white rounded group with a heading above and an optional note below, as in the Settings design.
@@ -125,4 +129,32 @@ struct SettingsRow<Trailing: View>: View {
         .padding(.horizontal, 9)
         .padding(.vertical, 9)
     }
+}
+
+/// The shortcut recorder in the design's rectangular box (the stock one is a rounded search-field capsule).
+struct ShortcutBox: View {
+    let name: KeyboardShortcuts.Name
+
+    var body: some View {
+        BezelFreeRecorder(name: name)
+            .frame(width: Theme.shortcutBoxWidth, height: Theme.shortcutBoxHeight)
+            .padding(.horizontal, 4)
+            .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: Theme.shortcutBoxRadius))
+            .overlay(RoundedRectangle(cornerRadius: Theme.shortcutBoxRadius).strokeBorder(Theme.buttonBorder, lineWidth: 1))
+    }
+}
+
+private struct BezelFreeRecorder: NSViewRepresentable {
+    let name: KeyboardShortcuts.Name
+
+    func makeNSView(context: Context) -> KeyboardShortcuts.RecorderCocoa {
+        let view = KeyboardShortcuts.RecorderCocoa(for: name)
+        view.isBezeled = false
+        view.isBordered = false
+        view.drawsBackground = false
+        view.focusRingType = .none
+        return view
+    }
+
+    func updateNSView(_ nsView: KeyboardShortcuts.RecorderCocoa, context: Context) {}
 }

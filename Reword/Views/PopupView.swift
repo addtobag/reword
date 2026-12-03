@@ -13,7 +13,7 @@ struct PopupView: View {
                 .padding(.top, 11)
                 .padding(.bottom, 9)
 
-            if !model.original.isEmpty {
+            if showsOriginal {
                 OriginalStrip(text: model.originalPreview)
                     .padding(.horizontal, Theme.pad)
             }
@@ -26,11 +26,17 @@ struct PopupView: View {
         .overlay(RoundedRectangle(cornerRadius: Theme.popupRadius).strokeBorder(Theme.separator, lineWidth: 0.5))
     }
 
+    private var showsOriginal: Bool {
+        if model.original.isEmpty { return false }
+        if case .failed(let problem) = model.state, problem.hidesOriginal { return false }
+        return true
+    }
+
     @ViewBuilder private var header: some View {
         HStack(spacing: 7) {
             switch model.state {
             case .loading(let started):
-                ProgressView().controlSize(.small).scaleEffect(0.8).frame(width: 16, height: 16)
+                LoadingRing()
                 Text("Rewording…").font(.system(size: Theme.body, weight: .semibold))
                 TimelineView(.periodic(from: started, by: 1)) { context in
                     Text("\(max(0, Int(context.date.timeIntervalSince(started))))s")
@@ -215,8 +221,8 @@ private struct ProblemView: View {
             HStack(alignment: .top, spacing: 12) {
                 ErrorIcon(systemName: icon.name, color: icon.color)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(title).font(.system(size: 14, weight: .semibold))
-                    Text(explanation).font(.system(size: 12.5)).foregroundStyle(Theme.text2).lineSpacing(1.5)
+                    Text(title).font(.system(size: Theme.errorTitle, weight: .semibold))
+                    Text(explanation).font(.system(size: Theme.errorBody)).foregroundStyle(Theme.text2).lineSpacing(1.5)
                         .fixedSize(horizontal: false, vertical: true)
                     nextSteps.padding(.top, 8)
                 }
@@ -226,7 +232,7 @@ private struct ProblemView: View {
             .padding(.bottom, 10)
 
             HStack(spacing: 8) {
-                if problem != .needsAccessibility && problem != .noSelection {
+                if canRetry {
                     HStack(alignment: .top, spacing: 5) {
                         Image(systemName: "checkmark").font(.system(size: 9, weight: .semibold)).padding(.top, 3)
                         Text("Your text hasn't been changed").fixedSize(horizontal: false, vertical: true)
@@ -238,7 +244,7 @@ private struct ProblemView: View {
                 Button("Close", action: model.onClose).buttonStyle(.popupLarge)
                 switch problem {
                 case .claudeNotFound:
-                    Button("Set location…", action: model.onSetClaudeLocation).buttonStyle(.popupLarge)
+                    Button("Set location…", action: model.onSetClaudeLocation).buttonStyle(.popupLargeTinted)
                 case .notLoggedIn:
                     Button("Open Terminal", action: model.onOpenTerminal).buttonStyle(.popupLarge)
                 case .needsAccessibility:
@@ -247,7 +253,7 @@ private struct ProblemView: View {
                 default:
                     EmptyView()
                 }
-                if problem != .needsAccessibility && problem != .noSelection {
+                if canRetry {
                     Button("Try again", action: model.onRetry).buttonStyle(.popupLargeProminent)
                 }
             }
@@ -256,8 +262,16 @@ private struct ProblemView: View {
         }
     }
 
+    private var canRetry: Bool {
+        switch problem {
+        case .needsAccessibility, .noSelection, .couldNotPaste: false
+        default: true
+        }
+    }
+
     private var icon: (name: String, color: Color) {
         switch problem {
+        case .couldNotPaste: ("doc.on.clipboard", Theme.accent)
         case .timedOut: ("clock", Theme.red)
         case .other: ("exclamationmark.circle", Theme.red)
         case .noSelection: ("text.cursor", Theme.accent)
@@ -272,6 +286,7 @@ private struct ProblemView: View {
         case .timedOut: "That took too long"
         case .needsAccessibility: "Accessibility access needed"
         case .noSelection: "No text selected"
+        case .couldNotPaste(let name): "Couldn't paste into \(name ?? "that app")"
         case .other: "Something went wrong"
         }
     }
@@ -288,6 +303,8 @@ private struct ProblemView: View {
             "Reword can't copy or replace your highlighted text until you allow it in System Settings."
         case .noSelection:
             "Highlight some text first, then press the shortcut."
+        case .couldNotPaste(let name):
+            AttributedString("\(name ?? "The app") isn't open any more or couldn't be brought to the front, so Reword didn't paste. The new version is on your clipboard: press ⌘V where you want it.")
         case .other(let message):
             AttributedString(message)
         }
@@ -297,11 +314,9 @@ private struct ProblemView: View {
         switch problem {
         case .claudeNotFound:
             VStack(alignment: .leading, spacing: 5) {
-                Text("1.  Install Claude Code, then try again.")
-                Text("2.  Already installed somewhere else? Set where it is in Settings.")
+                NumberedStep(number: 1, text: "Install Claude Code, then try again.")
+                NumberedStep(number: 2, text: "Already installed somewhere else? Set where it is in Settings.")
             }
-            .font(.system(size: Theme.body))
-            .fixedSize(horizontal: false, vertical: true)
         case .notLoggedIn:
             VStack(alignment: .leading, spacing: 8) {
                 Text("Open Terminal, run this and sign in. Then come back and try again.")
@@ -330,5 +345,35 @@ private struct ProblemView: View {
         default:
             EmptyView()
         }
+    }
+}
+
+/// "1.  text" with the text wrapping under itself, not under the number.
+private struct NumberedStep: View {
+    let number: Int
+    let text: String
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text("\(number).").monospacedDigit()
+            Text(text).fixedSize(horizontal: false, vertical: true)
+        }
+        .font(.system(size: Theme.body))
+    }
+}
+
+/// The blue spinning ring from the loading design.
+private struct LoadingRing: View {
+    @State private var spinning = false
+    var body: some View {
+        ZStack {
+            Circle().stroke(Theme.kbd, lineWidth: Theme.ringWidth)
+            Circle()
+                .trim(from: 0, to: 0.3)
+                .stroke(Theme.accent, style: StrokeStyle(lineWidth: Theme.ringWidth, lineCap: .round))
+                .rotationEffect(.degrees(spinning ? 360 : 0))
+                .animation(.linear(duration: 0.9).repeatForever(autoreverses: false), value: spinning)
+        }
+        .frame(width: Theme.ringSize, height: Theme.ringSize)
+        .onAppear { spinning = true }
     }
 }

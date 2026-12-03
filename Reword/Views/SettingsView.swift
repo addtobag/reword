@@ -73,7 +73,7 @@ private struct GeneralTab: View {
             SettingsGroup(title: "Shortcut") {
                 SettingsRow(title: "Rewrite highlighted text",
                             help: "Works in any app. Highlight some text first, then press it.") {
-                    KeyboardShortcuts.Recorder(for: .rewrite)
+                    ShortcutBox(name: .rewrite)
                 }
             }
 

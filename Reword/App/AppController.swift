@@ -70,7 +70,7 @@ final class AppController {
     // MARK: - Status
 
     func refreshAccessibility() {
-        accessibilityTrusted = Accessibility.isTrusted
+        accessibilityTrusted = previewAccessibilityOverride ?? Accessibility.isTrusted
     }
 
     func refreshClaudeHealth() async {
@@ -101,6 +101,15 @@ final class AppController {
     // MARK: - Flow
 
     func rewriteSelection() async {
+        // A grab or Replace is mid-way through the clipboard: a second run now would save our temporary
+        // clipboard as "the owner's" and lose the real one.
+        guard !isBusy else {
+            log.info("Shortcut ignored: still copying or pasting")
+            return
+        }
+        isBusy = true
+        defer { isBusy = false }
+
         refreshAccessibility()
         let front = NSWorkspace.shared.frontmostApplication
         sourceApp = front?.bundleIdentifier == Bundle.main.bundleIdentifier ? nil : front
@@ -121,6 +130,9 @@ final class AppController {
         startRewrite(text)
     }
 
+    /// True while Reword is using the clipboard (grabbing the selection or pasting a version).
+    @ObservationIgnored private var isBusy = false
+
     private func startRewrite(_ text: String) {
         let rewriter = settings.makeRewriter()
         let started = Date()
@@ -133,7 +145,7 @@ final class AppController {
                 self?.popup.state = .loaded(result, took: Date().timeIntervalSince(started))
             } catch {
                 guard !Task.isCancelled else { return }
-                self?.log.error("Rewrite failed: \(error.localizedDescription, privacy: .public)")
+                self?.log.error("Rewrite failed: \(error.localizedDescription, privacy: .private)")
                 self?.popup.state = .failed(PopupModel.Problem(error))
             }
         }
@@ -149,7 +161,14 @@ final class AppController {
         guard let text = popup.rewrites?[style] else { return }
         let app = sourceApp
         closePopup()
-        Task { await SelectionService.replaceSelection(with: text, in: app) }
+        isBusy = true
+        Task {
+            let result = await SelectionService.replaceSelection(with: text, in: app)
+            isBusy = false
+            if case .notPasted(let name) = result {
+                show(.failed(.couldNotPaste(appName: name)), original: "")
+            }
+        }
     }
 
     // MARK: - Popup
@@ -218,8 +237,11 @@ final class AppController {
 
     static var isSnapshotRun: Bool { CommandLine.arguments.contains("--snapshot") }
 
-    /// For `--snapshot` only: pretend the permission is or isn't granted.
-    func previewAccessibility(_ trusted: Bool) {
-        accessibilityTrusted = trusted
+    /// For `--snapshot` only: pretend the permission is or isn't granted (nil = use the real check).
+    @ObservationIgnored private var previewAccessibilityOverride: Bool?
+
+    func previewAccessibility(_ trusted: Bool?) {
+        previewAccessibilityOverride = trusted
+        refreshAccessibility()
     }
 }

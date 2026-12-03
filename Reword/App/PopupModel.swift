@@ -12,7 +12,17 @@ final class PopupModel {
         case timedOut(seconds: Int)
         case needsAccessibility
         case noSelection
+        /// Replace couldn't paste because the original app quit or wouldn't come forward.
+        case couldNotPaste(appName: String?)
         case other(String)
+
+        /// Problems that happen before any text was grabbed, or after it's gone: no "Your text" strip.
+        var hidesOriginal: Bool {
+            switch self {
+            case .needsAccessibility, .noSelection, .couldNotPaste: true
+            default: false
+            }
+        }
 
         init(_ error: Error) {
             switch error as? RewriteError {

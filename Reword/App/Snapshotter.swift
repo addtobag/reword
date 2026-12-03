@@ -31,9 +31,10 @@ enum Snapshotter {
         await popup("popup-error-claude-code-not-found", .failed(.claudeNotFound))
         await popup("popup-error-not-logged-in", .failed(.notLoggedIn))
         await popup("popup-error-timed-out", .failed(.timedOut(seconds: 25)))
+        model.original = ""
         await popup("popup-error-no-selection", .failed(.noSelection))
+        await popup("popup-error-could-not-paste", .failed(.couldNotPaste(appName: "Teams")))
 
-        let wasTrusted = controller.accessibilityTrusted
         controller.previewAccessibility(true)
         await render(menu(controller), name: "menu-bar-menu-ready", folder: folder)
         controller.previewAccessibility(false)
@@ -67,7 +68,7 @@ enum Snapshotter {
                            name: "settings-claude", folder: folder)
 
         defaults.removePersistentDomain(forName: suite)
-        controller.previewAccessibility(wasTrusted)
+        controller.previewAccessibility(nil)
         controller.settingsTab = .general
         print("Snapshots written to \(folder.path)")
         NSApp.terminate(nil)

@@ -9,7 +9,7 @@ public struct ClaudeLocator: Sendable {
 
     public init(home: URL = FileManager.default.homeDirectoryForCurrentUser,
                 pathEnvironment: String = ProcessInfo.processInfo.environment["PATH"] ?? "",
-                isExecutable: @escaping @Sendable (String) -> Bool = ClaudeLocator.isExecutableFile) {
+                isExecutable: @escaping @Sendable (String) -> Bool = { ClaudeLocator.isExecutableFile($0) }) {
         self.home = home
         self.pathEnvironment = pathEnvironment
         self.isExecutable = isExecutable

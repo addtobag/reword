@@ -18,7 +18,7 @@ final class PromptBuilderTests: XCTestCase {
 
     func testVersionInstructionsLimitConciseAndDetailed() {
         let prompt = PromptBuilder.systemPrompt(voice: VoiceProfile())
-        XCTAssertTrue(prompt.contains("two thirds of its length"))
+        XCTAssertTrue(prompt.contains("two thirds of its word count"))
         XCTAssertTrue(prompt.contains("Do not add new sentences, requests, questions, offers or pleasantries"))
         XCTAssertTrue(prompt.contains("Please let me know if that works"))
     }

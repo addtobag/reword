@@ -51,7 +51,11 @@ the − button and turn it on again.
 - Highlight text, press **⌥⌘R**. A popup appears near the mouse.
 - **Return** replaces with Polished. **1**, **2**, **3** replace with that version. **Esc** closes.
 - **Copy** puts that version on the clipboard. **Replace** pastes it over your highlighted text and then
-  puts your clipboard back as it was.
+  puts your clipboard back as it was (unless you've copied something else in the meantime).
+- If the app you were in has closed or won't come to the front, Replace doesn't paste. It tells you, and
+  leaves the new version on your clipboard.
+- Clipboard-history apps (Maccy, Paste, Raycast and others) are told to skip Reword's temporary clipboard
+  items.
 - **⌥⌘D** opens the Debug Rewrite window: paste text and see what comes back.
 
 Settings (from the menu, or ⌘, while the menu is open):
@@ -73,8 +77,13 @@ Other checks:
 
 ```sh
 echo "hey can u send me the deck by fri, cheers" | scripts/smoke.sh   # one real rewrite via claude
-scripts/snapshot.sh /tmp/reword-snapshots                              # renders every screen to PNGs
+scripts/snapshot.sh docs/screens                                       # renders every screen to PNGs
 ```
+
+Reword runs `claude` with no tools, no MCP servers and no user or project settings, so your Claude Code
+hooks never see your text and your CLAUDE.md files don't change how it writes.
+
+Current screenshots are in `docs/screens/`.
 
 ## How it fits together
 

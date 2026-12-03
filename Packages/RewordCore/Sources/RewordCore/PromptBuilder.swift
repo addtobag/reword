@@ -47,8 +47,10 @@ public enum PromptBuilder {
 
         - "polished": the same message with grammar, spelling, punctuation and awkward phrasing fixed. \
         As close to the original as possible.
-        - "concise": noticeably shorter than the original, roughly two thirds of its length or less. Cut filler, \
-        hedging and repetition, but keep every fact, request and question, and keep it in their voice.
+        - "concise": clearly shorter than the original: aim for about two thirds of its word count or less. \
+        Drop filler and softeners ("just", "a heads up", "I think"), hedging, explanations of reasons and repetition, \
+        and merge sentences. Keep every request and question and the key facts, the greeting and sign-off, and \
+        their voice. If it isn't clearly shorter, cut more.
         - "detailed": a little fuller and clearer where the original was too brief, by expanding what is already \
         there. Do not add new sentences, requests, questions, offers or pleasantries. Every sentence must come from \
         something in the original; if the original is already clear, stay close to "polished".
