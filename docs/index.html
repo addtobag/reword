@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reword: fix your writing without losing your voice</title>
+<meta name="description" content="A free macOS menu bar app. Highlight text anywhere, press ⌥⌘R, and get three better versions that still sound like you. Runs on your own Claude subscription.">
+<meta property="og:title" content="Reword for Mac">
+<meta property="og:description" content="Highlight text anywhere, press ⌥⌘R, and get three better versions that still sound like you.">
+<meta property="og:image" content="https://addtobag.github.io/reword/screens/popup-three-versions.png">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icon.png">
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #fff; --text: #1d1d1f; --text2: #6e6e73; --sep: rgba(0,0,0,.1);
+    --accent: #007aff; --kbd: rgba(0,0,0,.06); --warn: rgba(255,149,0,.12); --orange: #c76a00;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1c1c1e; --card: #2a2a2c; --text: #f5f5f7; --text2: #a1a1a6; --sep: rgba(255,255,255,.12);
+      --accent: #0a84ff; --kbd: rgba(255,255,255,.1); --warn: rgba(255,159,10,.14); --orange: #ff9f0a;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); line-height: 1.55;
+    font: 17px/1.55 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Arial, sans-serif; }
+  main { max-width: 920px; margin: 0 auto; padding: 0 24px 64px; }
+  a { color: var(--accent); }
+  kbd { background: var(--kbd); border-radius: 5px; padding: 1px 6px; font: inherit; font-size: .92em; }
+  code { background: var(--kbd); border-radius: 5px; padding: 1px 5px; font-size: .88em; }
+  h2 { font-size: 28px; letter-spacing: -.01em; margin: 64px 0 16px; }
+  h3 { font-size: 19px; margin: 0 0 6px; }
+  p { margin: 0 0 12px; }
+
+  .hero { text-align: center; padding: 72px 0 24px; }
+  .hero img.icon { width: 112px; height: 112px; }
+  .hero h1 { font-size: 52px; letter-spacing: -.02em; margin: 12px 0 8px; }
+  .hero .lede { font-size: 22px; color: var(--text2); max-width: 640px; margin: 0 auto 28px; }
+  .btn { display: inline-block; background: var(--accent); color: #fff; text-decoration: none; font-weight: 600;
+    padding: 13px 28px; border-radius: 12px; font-size: 18px; }
+  .btn:hover { filter: brightness(1.08); }
+  .small { color: var(--text2); font-size: 14px; margin-top: 12px; }
+  .shot { display: block; margin: 40px auto 0; max-width: 100%; width: 508px; border-radius: 12px;
+    box-shadow: 0 20px 60px rgba(0,0,0,.18); }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 16px; }
+  .card { background: var(--card); border: 1px solid var(--sep); border-radius: 14px; padding: 20px 22px; }
+  .card p { color: var(--text2); margin: 0; font-size: 16px; }
+  .faq { grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr)); }
+
+  ol.steps { padding-left: 22px; }
+  ol.steps li { margin-bottom: 12px; }
+  .note { background: var(--warn); border-radius: 12px; padding: 16px 20px; margin: 16px 0; }
+  .note strong { color: var(--orange); }
+
+  .screens { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 20px; align-items: start; }
+  .screens figure { margin: 0; }
+  .screens img { width: 100%; border-radius: 10px; border: 1px solid var(--sep); }
+  .screens figcaption { color: var(--text2); font-size: 14px; margin-top: 6px; text-align: center; }
+
+  footer { border-top: 1px solid var(--sep); margin-top: 64px; padding-top: 24px; color: var(--text2); font-size: 14px; }
+
+  @media (max-width: 600px) {
+    .hero { padding-top: 48px; }
+    .hero h1 { font-size: 40px; }
+    .hero .lede { font-size: 19px; }
+    h2 { font-size: 24px; margin-top: 48px; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <section class="hero">
+    <img class="icon" src="icon.png" alt="Reword icon">
+    <h1>Reword</h1>
+    <p class="lede">Highlight text anywhere on your Mac, press <kbd>⌥⌘R</kbd>, and get three better versions that still sound like you.</p>
+    <a class="btn" href="https://github.com/addtobag/reword/releases/latest/download/Reword.zip">Download for Mac</a>
+    <p class="small">Free · macOS 14 or later · Apple silicon and Intel · Needs <a href="https://claude.com/claude-code">Claude Code</a></p>
+    <img class="shot" src="screens/popup-three-versions.png" alt="The Reword popup showing Polished, Concise and Detailed versions">
+  </section>
+
+  <h2>Better writing, still your words</h2>
+  <div class="grid">
+    <div class="card"><h3>Works in every app</h3><p>Mail, Outlook, Teams, Slack, your browser. If you can highlight it, you can reword it.</p></div>
+    <div class="card"><h3>Three versions</h3><p><b>Polished</b> fixes grammar and spelling. <b>Concise</b> tightens it up. <b>Detailed</b> fills it out a little.</p></div>
+    <div class="card"><h3>Sounds like you</h3><p>No “I hope this finds you well”, no buzzwords, no em dashes. Add a note on how you write and a few real messages, and it matches your voice.</p></div>
+    <div class="card"><h3>Replace in one key</h3><p>Press <kbd>Return</kbd> to swap in Polished, or <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> to pick. Your clipboard is put back afterwards.</p></div>
+    <div class="card"><h3>No API key</h3><p>It runs through Claude Code on your Mac, so it uses the Claude subscription you already have.</p></div>
+    <div class="card"><h3>Private</h3><p>Only your settings are saved. Your text goes to Claude to be rewritten and nowhere else. No accounts, no tracking.</p></div>
+  </div>
+
+  <h2>Install</h2>
+  <ol class="steps">
+    <li><b>Install Claude Code</b> if you haven't: follow <a href="https://docs.claude.com/en/docs/claude-code/setup">the setup guide</a>, then run <code>claude</code> once in Terminal and sign in.</li>
+    <li><b><a href="https://github.com/addtobag/reword/releases/latest/download/Reword.zip">Download Reword</a></b>, open the zip and drag <b>Reword</b> into your <b>Applications</b> folder.</li>
+    <li><b>Open it.</b> The first time, macOS says it can't check the app. Click <b>Done</b>, then go to <b>System Settings → Privacy &amp; Security</b>, scroll down and click <b>Open Anyway</b>.</li>
+    <li><b>Allow Accessibility.</b> Reword asks for this so it can copy your highlighted text and paste the new version. Click <b>Open System Settings</b> and turn on <b>Reword</b>.</li>
+    <li>Look for the Reword icon in your menu bar. Highlight some text and press <kbd>⌥⌘R</kbd>.</li>
+  </ol>
+  <div class="note">
+    <p><strong>Why the warning?</strong> Reword is a free side project, so it isn't signed with a paid Apple developer account. The full source code is on <a href="https://github.com/addtobag/reword">GitHub</a> if you'd like to check it or build it yourself.</p>
+    <p style="margin:0">If you prefer Terminal, this does the same as <b>Open Anyway</b>: <code>xattr -dr com.apple.quarantine /Applications/Reword.app</code></p>
+  </div>
+
+  <h2>A closer look</h2>
+  <div class="screens">
+    <figure><img src="screens/menu-bar-menu-ready.png" alt="Reword's menu bar menu"><figcaption>Lives in the menu bar</figcaption></figure>
+    <figure><img src="screens/settings-my-voice.png" alt="My Voice settings"><figcaption>Teach it how you write</figcaption></figure>
+    <figure><img src="screens/popup-three-versions-dark.png" alt="The popup in dark mode"><figcaption>Light and dark mode</figcaption></figure>
+  </div>
+
+  <h2>Questions</h2>
+  <div class="grid faq">
+    <div class="card"><h3>Does it cost anything?</h3><p>Reword is free. Rewrites use your Claude subscription through Claude Code, the same as using Claude yourself.</p></div>
+    <div class="card"><h3>Can I change the shortcut?</h3><p>Yes, in Settings → General. You can also turn on start at login there.</p></div>
+    <div class="card"><h3>It says Claude Code isn't found</h3><p>Open Settings → Claude and set where the <code>claude</code> command is. Run <code>which claude</code> in Terminal to find it.</p></div>
+    <div class="card"><h3>The shortcut stopped working after an update</h3><p>In Privacy &amp; Security → Accessibility, remove Reword with the − button and turn it on again.</p></div>
+  </div>
+
+  <footer>
+    Made by <a href="https://github.com/addtobag">Add to Bag</a> · <a href="https://github.com/addtobag/reword">Source on GitHub</a> · <a href="https://github.com/addtobag/reword/releases">All releases</a>
+  </footer>
+</main>
+</body>
+</html>

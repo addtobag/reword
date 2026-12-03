@@ -7,6 +7,16 @@ Claude subscription. No API key.
 
 The full brief is in [docs/PLAN.md](docs/PLAN.md).
 
+## Download
+
+**[Download Reword for Mac](https://github.com/addtobag/reword/releases/latest/download/Reword.zip)** (macOS 14+, Apple silicon and Intel),
+or see the page at **https://addtobag.github.io/reword/** for install steps. The app isn't signed with an Apple developer
+account, so the first time you open it go to System Settings → Privacy & Security and click **Open Anyway**.
+
+To make a new release: bump `MARKETING_VERSION` in `project.yml`, run `scripts/package.sh` (makes a universal
+`dist/Reword.zip`), then `gh release create v<version> dist/Reword.zip`. The site is `docs/index.html`, served by
+GitHub Pages from `main` /docs.
+
 ## What you need
 
 - macOS 14 or later
