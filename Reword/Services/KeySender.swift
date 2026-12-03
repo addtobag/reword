@@ -7,7 +7,7 @@ enum KeySender {
     static func pressCommandV() { pressCommand(keyCode: CGKeyCode(kVK_ANSI_V)) }
 
     private static func pressCommand(keyCode: CGKeyCode) {
-        // A private event source so modifiers the owner is still holding (⌥ from ⌥⌘R) don't leak in.
+        // A private event source so modifiers the owner is still holding (⌃⌥ from ⌃⌥R) don't leak in.
         let source = CGEventSource(stateID: .privateState)
         let down = CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: true)
         let up = CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: false)
@@ -18,7 +18,7 @@ enum KeySender {
     }
 
     /// Waits (up to `timeout`) until the shortcut's modifier keys are let go,
-    /// so the target app sees a clean ⌘C rather than ⌥⌘C.
+    /// so the target app sees a clean ⌘C rather than ⌃⌥⌘C.
     static func waitForModifiersReleased(timeout: Duration = .milliseconds(400)) async {
         let clock = ContinuousClock()
         let deadline = clock.now + timeout

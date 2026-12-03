@@ -5,7 +5,7 @@
 <h1 align="center">Reword</h1>
 
 <p align="center">
-  Highlight text anywhere on your Mac, press <b>⌥⌘R</b>, and get three better versions that still sound like you.
+  Highlight text anywhere on your Mac, press <b>⌃⌥R</b>, and get three better versions that still sound like you.
   <br><br>
   <a href="https://github.com/addtobag/reword/releases/latest/download/Reword.zip"><b>Download for Mac</b></a>
   ·
@@ -42,7 +42,7 @@ No API key, no account, no tracking.
    **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
 4. **Allow Accessibility.** Reword asks for this so it can copy your highlighted text and paste the new
    version. Click **Open System Settings** and turn on **Reword**. The menu shows "Ready" straight away.
-5. Highlight some text anywhere and press **⌥⌘R**.
+5. Highlight some text anywhere and press **⌃⌥R**.
 
 > **Why the warning?** Reword isn't signed with a paid Apple developer account, so macOS can't vouch for
 > it. The full source is here if you'd like to check it or build it yourself. If you prefer Terminal,
@@ -50,7 +50,8 @@ No API key, no account, no tracking.
 
 ## Using it
 
-- Highlight text, press **⌥⌘R**. A popup appears near the mouse.
+- Highlight text, press **⌃⌥R**. A popup appears near the mouse. (It used to be ⌥⌘R; updating moves
+  that to ⌃⌥R once. Any other shortcut you set is kept, and you can change it in Settings.)
 - **Return** replaces with Polished. **1**, **2**, **3** replace with that version. **Esc** closes.
 - **Copy** puts that version on the clipboard. **Replace** pastes it over your highlighted text and then
   puts your clipboard back as it was (unless you've copied something else in the meantime).

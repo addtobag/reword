@@ -11,7 +11,7 @@ It uses the owner's existing Claude subscription by running the Claude Code comm
 
 ## The first version
 - Runs in the menu bar, starts at login.
-- Highlight text anywhere, press **⌥⌘R** (can be changed in settings).
+- Highlight text anywhere, press **⌃⌥R** (can be changed in settings).
 - A small floating panel appears near the mouse with a loading state, then shows three versions, all in the owner's voice:
   1. **Polished** (the default): the same message with grammar, spelling, punctuation and awkward phrasing fixed. As close to the original as possible.
   2. **Concise**: the same, but tighter and shorter.
@@ -60,4 +60,4 @@ This is **not Laravel**. It needs to be a native Mac app.
 ## Open questions
 - **Speed.** `claude -p` takes a few seconds to start, so expect roughly 3–8 seconds per rewrite. Recommended: accept that for version one, and look at an API key later if it's too slow.
 - **Writing samples.** Recommended: paste in two or three real messages you've sent, so it really sounds like you. The app will work without them, but it won't match your voice as well.
-- **Shortcut.** Recommended: ⌥⌘R, which can be changed in settings.
+- **Shortcut.** Recommended: ⌃⌥R, which can be changed in settings.

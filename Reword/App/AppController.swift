@@ -5,7 +5,7 @@ import RewordCore
 import SwiftUI
 
 extension KeyboardShortcuts.Name {
-    static let rewrite = Self("rewrite", default: .init(.r, modifiers: [.option, .command]))
+    static let rewrite = Self("rewrite", default: .init(.r, modifiers: [.control, .option]))
     static let debugWindow = Self("debugWindow", default: .init(.d, modifiers: [.option, .command]))
 }
 
@@ -59,6 +59,8 @@ final class AppController {
     @ObservationIgnored private var clickMonitor: Any?
 
     init() {
+        // Before the shortcut is registered, so it takes effect at once. Screenshot runs leave settings alone.
+        if !Self.isSnapshotRun { ShortcutMigration.run() }
         KeyboardShortcuts.onKeyDown(for: .rewrite) { [weak self] in
             Task { await self?.rewriteSelection() }
         }
