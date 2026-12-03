@@ -36,8 +36,9 @@ No API key, no account, no tracking.
      run `claude` once in Terminal and sign in.
    - **ChatGPT**: install Codex ([instructions](https://github.com/openai/codex)), then run `codex login` in
      Terminal and choose **Sign in with ChatGPT**. Then choose ChatGPT in Reword's Settings → AI.
-2. **[Download Reword.zip](https://github.com/addtobag/reword/releases/latest/download/Reword.zip)**, open it,
-   and drag **Reword** into your **Applications** folder.
+2. **[Download Reword](https://github.com/addtobag/reword/releases/latest/download/Reword.dmg)**, open it,
+   and drag **Reword** onto the **Applications** folder in the window that appears. (Prefer a zip?
+   [Reword.zip](https://github.com/addtobag/reword/releases/latest/download/Reword.zip) has the same app.)
 3. **Open Reword.** macOS asks if you're sure you want to open an app downloaded from the internet.
    Click **Open**.
 4. **Allow Accessibility.** Reword asks for this so it can copy your highlighted text and paste the new
@@ -134,8 +135,9 @@ scripts/snapshot.sh docs/screens                                       # renders
 ### Making a release
 
 Bump `MARKETING_VERSION` in `project.yml`, run `scripts/package.sh` (builds a universal app, signs it
-with the Developer ID, has Apple notarise it and makes `dist/Reword.zip`), then `gh release create v<version> dist/Reword.zip`. The download link always points
-at the latest release's `Reword.zip`.
+with the Developer ID, has Apple notarise it and makes `dist/Reword.dmg` and `dist/Reword.zip`), then
+`gh release create v<version> dist/Reword.dmg dist/Reword.zip`. The download links always point at the
+latest release's files. The DMG window's background is drawn by `scripts/make-dmg-background.swift`.
 
 ### How it fits together
 

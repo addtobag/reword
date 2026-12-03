@@ -13,4 +13,4 @@ Earlier versions weren't signed with a Developer ID, so after updating macOS may
 
 ## Install
 
-Download `Reword.zip`, open it and drag Reword into Applications, replacing the old copy. Works on Apple silicon and Intel Macs, macOS 14 or later.
+Download `Reword.dmg`, open it and drag Reword onto the Applications folder, replacing the old copy. (`Reword.zip` has the same app if you prefer.) Works on Apple silicon and Intel Macs, macOS 14 or later.

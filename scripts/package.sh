@@ -1,8 +1,8 @@
 #!/bin/zsh
 # Builds a universal (Apple silicon + Intel) Release Reword.app, signs it with the Developer ID,
-# notarises and staples it, and zips it for a GitHub release.
-# Usage: scripts/package.sh            ->  dist/Reword.zip (signed + notarised)
-#        scripts/package.sh --unsigned ->  dist/Reword.zip (ad-hoc signed, for building it yourself)
+# notarises and staples it, and makes a drag-to-Applications DMG and a zip for a GitHub release.
+# Usage: scripts/package.sh            ->  dist/Reword.dmg and dist/Reword.zip (signed + notarised)
+#        scripts/package.sh --unsigned ->  the same, ad-hoc signed (for building it yourself)
 # Notarising needs a saved notarytool login named "reword" in the Keychain, made once with:
 #   xcrun notarytool store-credentials reword --apple-id <apple id> --team-id 59RX874XZL
 set -euo pipefail
@@ -51,5 +51,25 @@ if ! $unsigned; then
 fi
 
 ditto -c -k --keepParent "$app" "$zip"
+
+# Reword.dmg: the drag-to-Applications window (background from make-dmg-background.swift, layout in
+# dmg-settings.py). dmgbuild lives in a venv under build/, made on first use.
+dmg="dist/Reword.dmg"
+rm -f "$dmg"
+[[ -x build/dmg-venv/bin/dmgbuild ]] || { python3 -m venv build/dmg-venv && build/dmg-venv/bin/pip install -q --disable-pip-version-check dmgbuild; }
+swift scripts/make-dmg-background.swift build/dmg >/dev/null
+build/dmg-venv/bin/dmgbuild -s scripts/dmg-settings.py -D app="$app" -D background=build/dmg/background.png Reword "$dmg" 2>&1 \
+  | grep -v -E "deprecated" || true
+[[ -f "$dmg" ]] || { echo "Making the DMG failed" >&2; exit 1; }
+if ! $unsigned; then
+  cert=$(security find-identity -v -p codesigning | grep "$identity: .*($team)" | head -1 | awk '{print $2}')
+  codesign --sign "$cert" --timestamp "$dmg"
+  echo "Sending the DMG to Apple to notarise..."
+  xcrun notarytool submit "$dmg" --keychain-profile "$profile" --wait | tee build/notarize-dmg.log
+  grep -q "status: Accepted" build/notarize-dmg.log || { echo "DMG notarisation failed; see build/notarize-dmg.log" >&2; exit 1; }
+  xcrun stapler staple "$dmg"
+  spctl --assess --type open --context context:primary-signature --verbose "$dmg"
+fi
+
 echo "Architectures: $(lipo -archs "$app/Contents/MacOS/Reword")"
-echo "Made $zip (version $version$($unsigned && echo ", unsigned" || echo ", signed and notarised"))"
+echo "Made $dmg and $zip (version $version$($unsigned && echo ", unsigned" || echo ", signed and notarised"))"
