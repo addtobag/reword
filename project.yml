@@ -48,7 +48,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: local.reword.Reword
         PRODUCT_NAME: Reword
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-        # Signed locally only; not for distribution.
+        # Signed locally only. scripts/package.sh re-signs releases with the Developer ID + hardened runtime.
         CODE_SIGN_IDENTITY: "-"
         CODE_SIGN_STYLE: Manual
         DEVELOPMENT_TEAM: ""
