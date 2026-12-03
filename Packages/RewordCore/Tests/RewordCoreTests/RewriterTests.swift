@@ -1,0 +1,143 @@
+import XCTest
+@testable import RewordCore
+
+private struct FakeRunner: ProcessRunning {
+    var result: Result<ProcessResult, Error>
+    var onRun: (@Sendable (URL, [String], String, URL) -> Void)?
+
+    func run(executable: URL, arguments: [String], stdin: String, environment: [String: String],
+             workingDirectory: URL, timeout: TimeInterval) async throws -> ProcessResult {
+        onRun?(executable, arguments, stdin, workingDirectory)
+        return try result.get()
+    }
+}
+
+final class RewriterTests: XCTestCase {
+    private let home = URL(fileURLWithPath: "/Users/test")
+
+    private func locator(existing: Set<String>) -> ClaudeLocator {
+        ClaudeLocator(home: home, pathEnvironment: "/usr/bin", isExecutable: { existing.contains($0) })
+    }
+
+    private let okStdout = #"{"type":"result","is_error":false,"result":"{\"polished\":\"P\",\"concise\":\"C\",\"detailed\":\"D\"}"}"#
+
+    func testRewritesUsingFoundBinaryAndStdin() async throws {
+        let seen = Captured()
+        let runner = FakeRunner(result: .success(ProcessResult(stdout: okStdout, stderr: "", exitCode: 0))) { exe, _, stdin, _ in
+            seen.set(exe.path, stdin)
+        }
+        let rewriter = Rewriter(locator: locator(existing: ["/opt/homebrew/bin/claude"]), runner: runner)
+        let r = try await rewriter.rewrite("hiya")
+        XCTAssertEqual(r, Rewrites(polished: "P", concise: "C", detailed: "D"))
+        XCTAssertEqual(seen.exe, "/opt/homebrew/bin/claude")
+        XCTAssertEqual(seen.stdin, "<message>\nhiya\n</message>")
+    }
+
+    func testEmptyInput() async {
+        let rewriter = Rewriter(locator: locator(existing: []), runner: FakeRunner(result: .failure(ProcessTimedOut())))
+        await assertThrows(.emptyInput) { try await rewriter.rewrite("  \n ") }
+    }
+
+    func testBinaryNotFound() async {
+        let rewriter = Rewriter(locator: locator(existing: []), runner: FakeRunner(result: .failure(ProcessTimedOut())))
+        await assertThrows(.claudeNotFound) { try await rewriter.rewrite("hello") }
+    }
+
+    func testOverridePathThatDoesNotExistIsNotFound() async {
+        let rewriter = Rewriter(claudePathOverride: "/nope/claude",
+                                locator: locator(existing: ["/opt/homebrew/bin/claude"]),
+                                runner: FakeRunner(result: .failure(ProcessTimedOut())))
+        await assertThrows(.claudeNotFound) { try await rewriter.rewrite("hello") }
+    }
+
+    func testTimeoutMapsToTimedOut() async {
+        let rewriter = Rewriter(locator: locator(existing: ["/usr/local/bin/claude"]),
+                                runner: FakeRunner(result: .failure(ProcessTimedOut())))
+        await assertThrows(.timedOut(seconds: 25)) { try await rewriter.rewrite("hello") }
+    }
+
+    func testRealTimeoutKillsSlowProcess() async throws {
+        // Uses the real ProcessRunner with /bin/sleep standing in for a stuck `claude`.
+        let start = Date()
+        do {
+            _ = try await ProcessRunner().run(executable: URL(fileURLWithPath: "/bin/sleep"), arguments: ["5"], stdin: "",
+                                              environment: [:], workingDirectory: URL(fileURLWithPath: "/tmp"), timeout: 0.5)
+            XCTFail("should time out")
+        } catch is ProcessTimedOut {
+            XCTAssertLessThan(Date().timeIntervalSince(start), 3)
+        }
+    }
+
+    func testRealRunnerPassesStdin() async throws {
+        let result = try await ProcessRunner().run(executable: URL(fileURLWithPath: "/bin/cat"), arguments: [], stdin: "hello there",
+                                                   environment: [:], workingDirectory: URL(fileURLWithPath: "/tmp"), timeout: 5)
+        XCTAssertEqual(result.stdout, "hello there")
+        XCTAssertEqual(result.exitCode, 0)
+    }
+
+    private func assertThrows(_ expected: RewriteError, _ body: () async throws -> Rewrites,
+                              file: StaticString = #filePath, line: UInt = #line) async {
+        do {
+            _ = try await body()
+            XCTFail("expected \(expected)", file: file, line: line)
+        } catch {
+            XCTAssertEqual(error as? RewriteError, expected, file: file, line: line)
+        }
+    }
+}
+
+private final class Captured: @unchecked Sendable {
+    var exe: String?
+    var stdin: String?
+    func set(_ e: String, _ s: String) { exe = e; stdin = s }
+}
+
+final class ClaudeLocatorTests: XCTestCase {
+    func testPrefersLocalBinThenHomebrew() {
+        let loc = ClaudeLocator(home: URL(fileURLWithPath: "/Users/t"), pathEnvironment: "",
+                                isExecutable: { ["/Users/t/.local/bin/claude", "/opt/homebrew/bin/claude"].contains($0) })
+        XCTAssertEqual(loc.locate()?.path, "/Users/t/.local/bin/claude")
+    }
+
+    func testFallsBackToPATH() {
+        let loc = ClaudeLocator(home: URL(fileURLWithPath: "/Users/t"), pathEnvironment: "/custom/bin:/usr/bin",
+                                isExecutable: { $0 == "/custom/bin/claude" })
+        XCTAssertEqual(loc.locate()?.path, "/custom/bin/claude")
+    }
+
+    func testOverrideExpandsTilde() {
+        let loc = ClaudeLocator(home: URL(fileURLWithPath: "/Users/t"), pathEnvironment: "",
+                                isExecutable: { $0 == "/Users/t/tools/claude" })
+        XCTAssertEqual(loc.locate(override: "~/tools/claude")?.path, "/Users/t/tools/claude")
+    }
+
+    func testChildPathStartsWithBinaryFolder() {
+        let loc = ClaudeLocator(home: URL(fileURLWithPath: "/Users/t"), pathEnvironment: "/usr/bin")
+        let path = loc.childPath(for: URL(fileURLWithPath: "/x/y/claude"))
+        XCTAssertTrue(path.hasPrefix("/x/y:"))
+        XCTAssertEqual(path.components(separatedBy: ":").filter { $0 == "/usr/bin" }.count, 1)
+    }
+}
+
+final class SettingsStoreTests: XCTestCase {
+    func testPersistsAndReloads() {
+        let suite = "reword-tests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let store = SettingsStore(defaults: defaults)
+        XCTAssertEqual(store.model, "sonnet")
+        XCTAssertEqual(store.samples, ["", "", ""])
+
+        store.styleNote = "UK English, casual"
+        store.samples = ["one", "two", "three", "four"]
+        store.model = "opus"
+        store.claudePath = "/x/claude"
+
+        let reloaded = SettingsStore(defaults: defaults)
+        XCTAssertEqual(reloaded.styleNote, "UK English, casual")
+        XCTAssertEqual(reloaded.samples, ["one", "two", "three"])
+        XCTAssertEqual(reloaded.model, "opus")
+        XCTAssertEqual(reloaded.makeRewriter().claudePathOverride, "/x/claude")
+    }
+}
