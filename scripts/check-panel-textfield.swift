@@ -12,6 +12,7 @@ import SwiftUI
     @Published var text = ""
     @Published var submitted: String?
     @Published var focusRequest = false
+    @Published var exited = false
 }
 
 struct Field: View {
@@ -22,6 +23,7 @@ struct Field: View {
             TextField("Make it…", text: $model.text)
                 .focused($focused)
                 .onSubmit { model.submitted = model.text }
+                .onExitCommand { model.exited = true }
             Text("versions here")
         }
         .padding()
@@ -115,7 +117,7 @@ MainActor.assumeIsolated {
     key(panel, "\u{1b}", code: kVK_Escape)
     spin()
     check(popupKeys.isEmpty, "focused: popup saw none of 1, Return, Esc (got \(popupKeys))")
-    print("INFO after Esc in the field: still editing = \(panel.isEditingText), text = \"\(model.text)\"")
+    check(model.exited, "Esc in the field reaches the field's onExitCommand (the popup uses it to close only the field)")
 
     // Unfocus: keys go back to the popup.
     model.focusRequest = false

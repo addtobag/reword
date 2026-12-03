@@ -4,7 +4,7 @@ import SwiftUI
 
 /// A floating panel that takes keystrokes without pulling the owner's app out of the front.
 final class PopupPanel: NSPanel {
-    /// Return = Polished, 1–3 = pick one, Esc = close. Return true if handled. Should leave keys alone
+    /// Return = Polished, 1–3 = pick one, / = add a note, Esc = close. Return true if handled. Should leave keys alone
     /// while `isEditingText`.
     var onKey: (NSEvent) -> Bool = { _ in false }
 
@@ -91,4 +91,9 @@ enum PopupKey {
     }
 
     static func isEscape(_ event: NSEvent) -> Bool { event.keyCode == UInt16(kVK_Escape) }
+
+    /// "/" opens the note field.
+    static func isSlash(_ event: NSEvent) -> Bool {
+        event.charactersIgnoringModifiers == "/" && event.modifierFlags.intersection([.command, .control, .option]).isEmpty
+    }
 }

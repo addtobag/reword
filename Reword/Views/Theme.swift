@@ -130,6 +130,25 @@ enum Theme {
     static let accentShadowY: CGFloat = 3
     static let accentShadowOpacity: Double = 0.35
 
+    // MARK: Note (D-108 "Add a note")
+
+    static let noteChip = Color(nsColor: .systemBlue).opacity(0.12)   // the note on the "Your note" strip
+    /// The light band that sweeps over the dimmed versions while rewriting with a note.
+    static let sweep = dynamic(light: NSColor(white: 1, alpha: 0.45), dark: NSColor(white: 1, alpha: 0.12))
+    static let noteFieldHeight: CGFloat = 44
+    static let noteFieldPadLeading: CGFloat = 16
+    static let noteFieldPadTrailing: CGFloat = 8
+    static let noteStripPadLeading: CGFloat = 14
+    static let noteIcon: CGFloat = 11.5
+    static let notePillHeight: CGFloat = 24   // "Add a note" in the header
+    static let notePillPadH: CGFloat = 9
+    static let smallButtonHeight: CGFloat = 26 // "Change" on the note strip
+    static let sendButtonSize: CGFloat = 28
+    static let sendIcon: CGFloat = 12
+    static let dimmedCardOpacity: Double = 0.38
+    static let sweepDuration: Double = 1.6
+    static let sweepWidth: CGFloat = 0.45      // of the card's width
+
     // MARK: Settings
 
     static let settingsWidth: CGFloat = 820

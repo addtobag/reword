@@ -163,17 +163,16 @@ final class AppController {
     /// True while Reword is using the clipboard (grabbing the selection or pasting a version).
     @ObservationIgnored private var isBusy = false
 
-    /// Starts a rewrite of `text` (with the owner's steer, if any), stopping any run still going.
-    /// Only the latest run may update the popup.
-    private func startRewrite(_ text: String, instruction: String? = nil) {
+    /// Starts the plain rewrite of `text`, stopping any run still going. Only the latest run may update the popup.
+    private func startRewrite(_ text: String) {
         let rewriter = settings.makeRewriter()
         let started = Date()
-        popup.instruction = instruction
+        popup.resetNote()
         popup.state = .loading(started: started)
         rewriteTask?.cancel()
         rewriteTask = Task { [weak self] in
             do {
-                let result = try await rewriter.rewrite(text, instruction: instruction)
+                let result = try await rewriter.rewrite(text)
                 guard !Task.isCancelled else { return }
                 self?.popup.state = .loaded(result, took: Date().timeIntervalSince(started))
             } catch {
@@ -184,11 +183,39 @@ final class AppController {
         }
     }
 
-    /// Rewrites the grabbed text again with the owner's steer ("make it warmer"). Blank steers are ignored.
-    func steer(_ instruction: String) {
+    /// Rewrites the grabbed text again with the owner's note ("make it warmer"), stopping any run still going.
+    /// The versions on screen stay until the new ones arrive, and stay if it fails or is stopped.
+    /// Blank notes are ignored.
+    func steer(_ note: String) {
         // Not while a grab or Replace is using the clipboard (the popup is closed then anyway).
-        guard !isBusy, !popup.original.isEmpty, let instruction = PromptBuilder.instruction(instruction) else { return }
-        startRewrite(popup.original, instruction: instruction)
+        guard !isBusy, !popup.original.isEmpty, popup.plainRewrites != nil,
+              let note = PromptBuilder.instruction(note) else { return }
+        let rewriter = settings.makeRewriter()
+        let text = popup.original
+        let started = Date()
+        popup.closeNoteField()
+        popup.noteRun = .running(note: note, started: started)
+        rewriteTask?.cancel()
+        rewriteTask = Task { [weak self] in
+            do {
+                let result = try await rewriter.rewrite(text, instruction: note)
+                guard !Task.isCancelled, let self else { return }
+                popup.noted = .init(note: note, rewrites: result, took: Date().timeIntervalSince(started))
+                popup.noteRun = .idle
+            } catch {
+                guard !Task.isCancelled, let self else { return }
+                log.error("Rewrite with note failed: \(error.localizedDescription, privacy: .private)")
+                popup.noteRun = .failed(note: note, PopupModel.Problem(error))
+            }
+        }
+    }
+
+    /// Esc while rewriting with a note: stop, and keep the versions already showing.
+    func stopNoteRun() {
+        guard popup.isNoteRunning else { return }
+        rewriteTask?.cancel()
+        rewriteTask = nil
+        popup.noteRun = .idle
     }
 
     func copy(_ style: RewriteStyle) {
@@ -220,7 +247,7 @@ final class AppController {
         popup.onClose = { [weak self] in self?.closePopup() }
         popup.onRetry = { [weak self] in
             guard let self, !popup.original.isEmpty else { return }
-            startRewrite(popup.original, instruction: popup.instruction)
+            startRewrite(popup.original)
         }
         popup.onSteer = { [weak self] in self?.steer($0) }
         popup.onOpenAccessibilitySettings = { [weak self] in
@@ -242,7 +269,7 @@ final class AppController {
     private func show(_ state: PopupModel.State, original: String) {
         popup.state = state
         popup.original = original
-        popup.instruction = nil
+        popup.resetNote()
 
         let panel = self.panel ?? makePanel()
         self.panel = panel
@@ -259,10 +286,20 @@ final class AppController {
         let panel = PopupPanel(rootView: PopupView(model: popup))
         panel.onKey = { [weak self, unowned panel] event in
             guard let self else { return false }
-            // While the owner is typing a steer, Return, 1–3 and Esc belong to the text field.
+            // While the owner is typing a note, Return, 1–3, / and Esc belong to the text field.
             if panel.isEditingText { return false }
-            if PopupKey.isEscape(event) { closePopup(); return true }
-            guard popup.rewrites != nil else { return false }
+            if PopupKey.isEscape(event) {
+                if popup.isNoteRunning { stopNoteRun() }
+                else if popup.noteFieldOpen { popup.closeNoteField() }
+                else { closePopup() }
+                return true
+            }
+            // The dimmed versions can't be used while a note run is going.
+            guard popup.rewrites != nil, !popup.isNoteRunning else { return false }
+            if PopupKey.isSlash(event) {
+                popup.openNoteField(prefill: popup.noted?.note)
+                return true
+            }
             if PopupKey.isReturn(event) { replace(.polished); return true }
             if let index = PopupKey.style(for: event) { replace(RewriteStyle.allCases[index]); return true }
             return false
@@ -275,7 +312,7 @@ final class AppController {
         rewriteTask = nil
         // The owner's text is only kept while the popup is up.
         popup.original = ""
-        popup.instruction = nil
+        popup.resetNote()
         panel?.orderOut(nil)
         if let clickMonitor { NSEvent.removeMonitor(clickMonitor) }
         clickMonitor = nil
