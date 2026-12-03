@@ -102,12 +102,7 @@ struct PopupView: View {
                             highlighted: index == 0 && !running && !model.noteFieldFocused,
                             delta: model.original.isEmpty ? nil : WordDelta.label(original: model.original, rewrite: item.text),
                             onCopy: { model.onCopy(item.style) }, onReplace: { model.onReplace(item.style) }) {
-                    Text(item.text)
-                        .font(.system(size: Theme.cardText))
-                        .lineSpacing(Theme.cardLineSpacing)
-                        .textSelection(.enabled)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    CardText(text: item.text, maxHeight: model.maxTextHeight)
                 } actions: {
                     Button { model.onCopy(item.style) } label: {
                         Label("Copy", systemImage: "doc.on.doc").labelStyle(CompactLabelStyle())
@@ -476,6 +471,62 @@ private struct OriginalStrip: View {
             .frame(height: Theme.headerHeight)
             .frame(maxWidth: .infinity, alignment: .leading)
             .glassCard(Capsule())
+    }
+}
+
+/// A version's text: as tall as it needs up to `maxHeight`, then it scrolls inside the card.
+private struct CardText: View {
+    let text: String
+    let maxHeight: CGFloat
+    @State private var naturalHeight: CGFloat = 0
+
+    private var scrolls: Bool { naturalHeight > maxHeight }
+
+    private var label: some View {
+        Text(text)
+            .font(.system(size: Theme.cardText))
+            .lineSpacing(Theme.cardLineSpacing)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    var body: some View {
+        CappedHeight(maxHeight: maxHeight) {
+            // Measures the full text; never drawn.
+            label.hidden().accessibilityHidden(true)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { naturalHeight = $0 }
+            ScrollView(.vertical) {
+                label.textSelection(.enabled)
+                    .padding(.bottom, scrolls ? Theme.cardTextFade : 0)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            // A soft edge at the bottom when there's more to scroll to.
+            .mask {
+                VStack(spacing: 0) {
+                    Color.black
+                    LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
+                        .frame(height: scrolls ? Theme.cardTextFade : 0)
+                }
+            }
+        }
+    }
+}
+
+/// Sizes to the first subview's natural height, capped; shows the second subview in that space.
+private struct CappedHeight: Layout {
+    let maxHeight: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? Theme.popupWidth - 2 * Theme.cardPadH
+        let natural = subviews.first?.sizeThatFits(ProposedViewSize(width: width, height: nil)).height ?? 0
+        return CGSize(width: width, height: min(natural, maxHeight))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let size = ProposedViewSize(width: bounds.width, height: bounds.height)
+        for subview in subviews {
+            subview.place(at: bounds.origin, proposal: size)
+        }
     }
 }
 

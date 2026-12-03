@@ -61,6 +61,8 @@ final class PopupModel {
     var state: State = .loading(started: .now)
     /// The grabbed text. Memory only, cleared when the popup closes.
     var original: String = ""
+    /// Tallest a version's text may get before it scrolls inside its card; set from the screen.
+    var maxTextHeight: CGFloat = Theme.cardTextMaxDefault
 
     /// Everything below is memory only too, and cleared when the popup closes or a new grab starts.
     var noted: Noted?

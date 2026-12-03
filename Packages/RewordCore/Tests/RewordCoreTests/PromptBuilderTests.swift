@@ -42,6 +42,12 @@ final class PromptBuilderTests: XCTestCase {
         XCTAssertTrue(prompt.contains("Please let me know if that works"))
     }
 
+    func testShortMessagesStillGetThreeDifferentVersions() {
+        let prompt = PromptBuilder.systemPrompt(voice: VoiceProfile())
+        XCTAssertTrue(prompt.contains("The three versions must never be identical"))
+        XCTAssertFalse(prompt.contains("stay close to \"polished\""))
+    }
+
     func testOmitsStyleAndSamplesSectionsWhenEmpty() {
         let prompt = PromptBuilder.systemPrompt(voice: VoiceProfile(styleNote: "  \n", samples: ["", "   "]))
         XCTAssertFalse(prompt.contains("<style_note>"))

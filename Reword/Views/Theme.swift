@@ -99,6 +99,12 @@ enum Theme {
     static let cardRowGap: CGFloat = 7        // title row → text
     static let actionsTop: CGFloat = 11       // text → Copy / Replace
     static let actionsFade: Double = 0.15     // seconds for Copy / Replace to fade in on hover
+    /// Everything in the finished popup except the three texts (header, card rows, buttons, hint, gaps,
+    /// shadow room, screen margin). Long texts scroll inside their card so the popup fits the screen.
+    static let popupChrome: CGFloat = 480
+    static let cardTextMaxDefault: CGFloat = 220
+    static let cardTextMaxFloor: CGFloat = 90
+    static let cardTextFade: CGFloat = 24     // soft bottom edge on text that scrolls
     static let skeletonGap: CGFloat = 9
     static let skeletonHeight: CGFloat = 8
     static let skeletonPadV: CGFloat = 5
