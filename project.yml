@@ -1,0 +1,57 @@
+name: Reword
+options:
+  bundleIdPrefix: local.reword
+  deploymentTarget:
+    macOS: "14.0"
+  createIntermediateGroups: true
+
+packages:
+  RewordCore:
+    path: Packages/RewordCore
+  KeyboardShortcuts:
+    url: https://github.com/sindresorhus/KeyboardShortcuts
+    from: 2.0.0
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+
+targets:
+  Reword:
+    type: application
+    platform: macOS
+    sources:
+      - path: Reword
+    dependencies:
+      - package: RewordCore
+      - package: KeyboardShortcuts
+    info:
+      path: Reword/Resources/Info.plist
+      properties:
+        CFBundleName: Reword
+        CFBundleDisplayName: Reword
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSMinimumSystemVersion: "14.0"
+        # Menu bar only: no Dock icon.
+        LSUIElement: true
+        NSHumanReadableCopyright: ""
+    entitlements:
+      path: Reword/Resources/Reword.entitlements
+      properties:
+        # Unsandboxed: needed to send ⌘C/⌘V to other apps and to run `claude`.
+        com.apple.security.app-sandbox: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: local.reword.Reword
+        PRODUCT_NAME: Reword
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        # Signed locally only; not for distribution.
+        CODE_SIGN_IDENTITY: "-"
+        CODE_SIGN_STYLE: Manual
+        DEVELOPMENT_TEAM: ""
+        ENABLE_HARDENED_RUNTIME: NO
+        GENERATE_INFOPLIST_FILE: NO
+        COMBINE_HIDPI_IMAGES: YES
