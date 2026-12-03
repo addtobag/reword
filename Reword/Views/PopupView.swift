@@ -58,8 +58,8 @@ struct PopupView: View {
                 .padding(.leading, 4)
         }
         .font(.system(size: Theme.pill))
-        .padding(.leading, 12)
-        .padding(.trailing, 6)
+        .padding(.leading, Theme.headerPadLeading)
+        .padding(.trailing, Theme.headerPadTrailing)
         .frame(height: Theme.headerHeight)
         .glassCard(Capsule())
     }
@@ -68,13 +68,13 @@ struct PopupView: View {
         switch model.state {
         case .loading:
             ForEach(Array(RewriteStyle.allCases.enumerated()), id: \.offset) { index, style in
-                VersionCard(number: index + 1, style: style, highlighted: index == 0, delta: nil, hasActions: false) {
+                VersionCard(number: index + 1, style: style, highlighted: index == 0, delta: nil) {
                     SkeletonLines(count: [3, 2, 4][index])
                 } actions: { EmptyView() }
             }
             HintPill {
                 Text("Usually takes 3 to 8 seconds")
-                KeyCap(label: "esc", fill: Theme.hintKey, ink: .white).padding(.leading, 6)
+                KeyCap(label: "esc", fill: Theme.hintKey, ink: Theme.hintText).padding(.leading, Theme.hintGap)
                 Text("cancel")
             }
 
@@ -82,7 +82,7 @@ struct PopupView: View {
             ForEach(Array(rewrites.all.enumerated()), id: \.offset) { index, item in
                 VersionCard(number: index + 1, style: item.style, highlighted: index == 0,
                             delta: model.original.isEmpty ? nil : WordDelta.label(original: model.original, rewrite: item.text),
-                            hasActions: true) {
+                            onCopy: { model.onCopy(item.style) }, onReplace: { model.onReplace(item.style) }) {
                     Text(item.text)
                         .font(.system(size: Theme.cardText))
                         .lineSpacing(Theme.cardLineSpacing)
@@ -97,21 +97,22 @@ struct PopupView: View {
                     Button { model.onReplace(item.style) } label: {
                         HStack(spacing: 7) {
                             Text("Replace")
-                            KeyCap(label: index == 0 ? "↩" : "\(index + 1)", fill: Theme.onAccentKey, ink: .white, compact: true)
+                            KeyCap(label: index == 0 ? "↩" : "\(index + 1)", fill: Theme.onAccentKey, ink: Theme.onAccentText, compact: true)
                         }
                     }
                     .buttonStyle(.popupProminent)
+                    .accessibilityLabel("Replace")
                     .help(index == 0 ? "Replace (↩ or 1)" : "Replace (\(index + 1))")
                 }
             }
             HintPill {
-                KeyCap(label: "1", fill: Theme.hintKey, ink: .white)
-                KeyCap(label: "2", fill: Theme.hintKey, ink: .white)
-                KeyCap(label: "3", fill: Theme.hintKey, ink: .white)
+                KeyCap(label: "1", fill: Theme.hintKey, ink: Theme.hintText)
+                KeyCap(label: "2", fill: Theme.hintKey, ink: Theme.hintText)
+                KeyCap(label: "3", fill: Theme.hintKey, ink: Theme.hintText)
                 Text("replace")
-                KeyCap(label: "↩", fill: Theme.hintKey, ink: .white).padding(.leading, 6)
+                KeyCap(label: "↩", fill: Theme.hintKey, ink: Theme.hintText).padding(.leading, Theme.hintGap)
                 Text("Polished")
-                KeyCap(label: "esc", fill: Theme.hintKey, ink: .white).padding(.leading, 6)
+                KeyCap(label: "esc", fill: Theme.hintKey, ink: Theme.hintText).padding(.leading, Theme.hintGap)
                 Text("close")
             }
 
@@ -143,7 +144,7 @@ private struct CloseButton: View {
 private struct HintPill<Content: View>: View {
     @ViewBuilder var content: Content
     var body: some View {
-        HStack(spacing: 6) { content }
+        HStack(spacing: Theme.hintGap) { content }
             .font(.system(size: Theme.hint))
             .foregroundStyle(Theme.hintText)
             .lineLimit(1)
@@ -183,10 +184,13 @@ private struct VersionCard<Body: View, Actions: View>: View {
     let style: RewriteStyle
     let highlighted: Bool
     let delta: String?
-    let hasActions: Bool
+    /// Set on finished versions: the Copy / Replace buttons and the matching VoiceOver actions.
+    var onCopy: (() -> Void)? = nil
+    var onReplace: (() -> Void)? = nil
     @ViewBuilder var content: Body
     @ViewBuilder var actions: Actions
     @State private var hovering = false
+    @State private var assistiveTech = VersionCardAccess.isOn
 
     private var subtitle: String {
         switch style {
@@ -196,8 +200,11 @@ private struct VersionCard<Body: View, Actions: View>: View {
         }
     }
 
-    /// Copy / Replace show on the default card, and on the others while the pointer is over them.
-    private var showsActions: Bool { hasActions && (highlighted || hovering) }
+    private var hasActions: Bool { onCopy != nil }
+
+    /// Copy / Replace show on the default card, on the others while the pointer is over them,
+    /// and on every card when VoiceOver or Full Keyboard Access is on.
+    private var showsActions: Bool { highlighted || hovering || assistiveTech }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -210,25 +217,60 @@ private struct VersionCard<Body: View, Actions: View>: View {
                     Text(delta)
                         .font(.system(size: Theme.caption, weight: .medium))
                         .foregroundStyle(Theme.text2)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 2)
+                        .padding(.horizontal, Theme.chipPadH)
+                        .padding(.vertical, Theme.chipPadV)
                         .background(Theme.chip, in: Capsule())
                 }
             }
-            .padding(.bottom, 7)
+            .padding(.bottom, Theme.cardRowGap)
             content
-            if showsActions {
-                HStack(spacing: 6) {
+            if hasActions {
+                // Always laid out, only faded in, so the card (and the popup) doesn't change size on hover.
+                HStack(spacing: Theme.hintGap) {
                     Spacer()
                     actions
                 }
-                .padding(.top, 11)
+                .padding(.top, Theme.actionsTop)
+                .opacity(showsActions ? 1 : 0)
+                .allowsHitTesting(showsActions)
+                .accessibilityHidden(!showsActions)
+                .animation(.easeOut(duration: Theme.actionsFade), value: showsActions)
             }
         }
         .padding(.horizontal, Theme.cardPadH)
         .padding(.vertical, Theme.cardPadV)
         .glassCard(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous), selected: highlighted)
         .onHover { hovering = $0 }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("\(style.title), \(subtitle)")
+        .modifier(CardActions(onCopy: onCopy, onReplace: onReplace))
+        .onAppear { assistiveTech = VersionCardAccess.isOn }
+        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification)) { _ in
+            assistiveTech = VersionCardAccess.isOn
+        }
+    }
+}
+
+/// Named "Copy" and "Replace" actions on each card, so VoiceOver can use any version without hovering.
+private struct CardActions: ViewModifier {
+    let onCopy: (() -> Void)?
+    let onReplace: (() -> Void)?
+
+    func body(content: Content) -> some View {
+        if let onCopy, let onReplace {
+            content
+                .accessibilityAction(named: "Copy", onCopy)
+                .accessibilityAction(named: "Replace", onReplace)
+        } else {
+            content
+        }
+    }
+}
+
+private enum VersionCardAccess {
+    /// VoiceOver or Full Keyboard Access (Tab moves between all controls) is on.
+    static var isOn: Bool {
+        NSWorkspace.shared.isVoiceOverEnabled || NSApp.isFullKeyboardAccessEnabled
     }
 }
 
@@ -237,16 +279,16 @@ private struct SkeletonLines: View {
     private let widths: [CGFloat] = [0.95, 0.87, 0.55, 0.42]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 9) {
+        VStack(alignment: .leading, spacing: Theme.skeletonGap) {
             ForEach(0..<count, id: \.self) { i in
                 GeometryReader { geo in
                     Capsule().fill(Theme.skeleton)
                         .frame(width: geo.size.width * (i == count - 1 ? widths[min(i, 3)] * 0.5 : widths[i % 2]))
                 }
-                .frame(height: 8)
+                .frame(height: Theme.skeletonHeight)
             }
         }
-        .padding(.vertical, 5)
+        .padding(.vertical, Theme.skeletonPadV)
     }
 }
 

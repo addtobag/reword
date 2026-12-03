@@ -25,7 +25,7 @@ struct NumberBadge: View {
     var body: some View {
         Text("\(number)")
             .font(.system(size: Theme.numberBadgeFont, weight: .semibold).monospacedDigit())
-            .foregroundStyle(highlighted ? Color.white : Theme.text2)
+            .foregroundStyle(highlighted ? Theme.onAccentText : Theme.text2)
             .frame(width: Theme.badgeSize, height: Theme.badgeSize)
             .background(highlighted ? Theme.accent : Theme.kbd, in: Circle())
     }
@@ -37,8 +37,8 @@ struct StatusDot: View {
     var halo = false
     var body: some View {
         Circle().fill(color)
-            .frame(width: halo ? Theme.statusDot : 7, height: halo ? Theme.statusDot : 7)
-            .background(Circle().fill(color.opacity(halo ? 0.2 : 0)).padding(-Theme.statusHalo))
+            .frame(width: halo ? Theme.statusDot : Theme.statusDotSmall, height: halo ? Theme.statusDot : Theme.statusDotSmall)
+            .background(Circle().fill(color.opacity(halo ? Theme.statusHaloOpacity : 0)).padding(-Theme.statusHalo))
     }
 }
 
@@ -77,7 +77,7 @@ struct PopupButtonStyle: ButtonStyle {
         var body: some View {
             let label = configuration.label
                 .font(.system(size: large ? Theme.body : Theme.pill, weight: .medium))
-                .foregroundStyle(prominent ? Color.white : tinted ? Theme.accent : Theme.text)
+                .foregroundStyle(prominent ? Theme.onAccentText : tinted ? Theme.accent : Theme.text)
                 .padding(.horizontal, Theme.buttonPadH)
                 .frame(height: Theme.buttonHeight)
             Group {
@@ -85,7 +85,7 @@ struct PopupButtonStyle: ButtonStyle {
                     label
                         .background(Capsule().fill(Theme.accent))
                         .overlay(Capsule().inset(by: 0.5).stroke(
-                            LinearGradient(colors: [Color.white.opacity(0.3), .clear], startPoint: .top, endPoint: .center),
+                            LinearGradient(colors: [Theme.accentHighlight, .clear], startPoint: .top, endPoint: .center),
                             lineWidth: 1))
                         .shadow(color: Theme.accent.opacity(Theme.accentShadowOpacity),
                                 radius: Theme.accentShadowRadius, y: Theme.accentShadowY)

@@ -13,7 +13,7 @@ enum Theme {
     static let red = Color(nsColor: .systemRed)
     static let text = Color.primary                                  // #1d1d1f
     static let text2 = Color.secondary                               // rgba(0,0,0,.55)
-    static let text3 = Color(nsColor: .tertiaryLabelColor)           // rgba(0,0,0,.45)
+    static let text3 = dynamic(light: NSColor(white: 0, alpha: 0.45), dark: NSColor(white: 1, alpha: 0.45)) // rgba(0,0,0,.45)
     static let kbd = dynamic(light: NSColor(white: 0, alpha: 0.07), dark: NSColor(white: 1, alpha: 0.1))   // keycaps, number badges
     static let chip = dynamic(light: NSColor(white: 0, alpha: 0.05), dark: NSColor(white: 1, alpha: 0.08))  // "Same length" label
     static let skeleton = Color.primary.opacity(0.08)
@@ -40,6 +40,11 @@ enum Theme {
     static let hintText = Color.white.opacity(0.92)
     static let hintKey = Color.white.opacity(0.2)
     static let onAccentKey = Color.white.opacity(0.22)
+    static let onAccentText = Color.white
+    /// inset 0 1px 0 rgba(255,255,255,.3) on blue buttons.
+    static let accentHighlight = Color.white.opacity(0.3)
+    static let statusHaloOpacity: Double = 0.2
+    static let tabIconIdleOpacity: Double = 0.75
 
     /// Buttons, fields, shortcut box and the provider switch: white pills.
     static let controlFill = dynamic(light: NSColor(white: 1, alpha: 0.75), dark: NSColor(white: 1, alpha: 0.12))
@@ -86,6 +91,17 @@ enum Theme {
     static let cardPadH: CGFloat = 16
     static let cardPadV: CGFloat = 14
     static let headerHeight: CGFloat = 34
+    static let headerPadLeading: CGFloat = 12
+    static let headerPadTrailing: CGFloat = 6
+    static let hintGap: CGFloat = 6           // between keycaps and words in the hint pill
+    static let chipPadH: CGFloat = 8
+    static let chipPadV: CGFloat = 2
+    static let cardRowGap: CGFloat = 7        // title row → text
+    static let actionsTop: CGFloat = 11       // text → Copy / Replace
+    static let actionsFade: Double = 0.15     // seconds for Copy / Replace to fade in on hover
+    static let skeletonGap: CGFloat = 9
+    static let skeletonHeight: CGFloat = 8
+    static let skeletonPadV: CGFloat = 5
     static let closeSize: CGFloat = 24
     static let closeIcon: CGFloat = 10
     static let badgeSize: CGFloat = 22
@@ -142,6 +158,8 @@ enum Theme {
     static let shortcutBoxWidth: CGFloat = 160
     static let shortcutBoxHeight: CGFloat = 30
     static let statusDot: CGFloat = 8
+    static let statusDotSmall: CGFloat = 7     // menu
+    static let editorHeight: CGFloat = 70      // "How I write" and each sample
     static let statusHalo: CGFloat = 3
     static let removeSize: CGFloat = 24
 

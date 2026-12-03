@@ -74,10 +74,10 @@ private struct SettingsTabBar: View {
             Button(action: action) {
                 HStack(spacing: 7) {
                     Image(systemName: tab.systemImage).font(.system(size: Theme.tabIcon))
-                        .opacity(selected ? 1 : 0.75)
+                        .opacity(selected ? 1 : Theme.tabIconIdleOpacity)
                     Text(tab.title).font(.system(size: Theme.body, weight: selected ? .medium : .regular))
                 }
-                .foregroundStyle(selected ? Color.white : Theme.text)
+                .foregroundStyle(selected ? Theme.onAccentText : Theme.text)
                 .padding(.horizontal, Theme.tabPadH)
                 .frame(height: Theme.tabHeight)
                 .background {
@@ -182,7 +182,7 @@ private struct VoiceTab: View {
                           footnote: "A few lines about your style. Sent with every rewrite so it sounds like you.") {
                 PlaceholderEditor(text: $settings.styleNote,
                                   placeholder: "e.g. UK English, casual, short sentences. I say \"cheers\" not \"thanks\". No emojis.",
-                                  height: 70)
+                                  height: Theme.editorHeight)
                     .padding(12)
             }
 
@@ -195,7 +195,7 @@ private struct VoiceTab: View {
                             .frame(width: 20).padding(.top, 10)
                         PlaceholderEditor(text: $settings.samples[i],
                                           placeholder: "Paste a message or email you've actually sent…",
-                                          height: 70)
+                                          height: Theme.editorHeight)
                         RemoveButton { settings.samples[i] = "" }
                             .opacity(settings.samples[i].isEmpty ? 0 : 1)
                             .disabled(settings.samples[i].isEmpty)
@@ -416,7 +416,7 @@ private struct ProviderSwitch: View {
                 Button { selection = provider } label: {
                     Text(provider.displayName)
                         .font(.system(size: Theme.body, weight: .medium))
-                        .foregroundStyle(selected ? Color.white : Theme.text)
+                        .foregroundStyle(selected ? Theme.onAccentText : Theme.text)
                         .padding(.horizontal, Theme.segmentPadH)
                         .frame(height: Theme.segmentHeight)
                         .background {
