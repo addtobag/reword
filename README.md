@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/screens/popup-three-versions.png" width="508" alt="The Reword popup showing Polished, Concise and Detailed versions">
+  <img src="docs/screens/popup-three-versions.png" width="526" alt="The Reword popup showing Polished, Concise and Detailed versions">
 </p>
 
 Reword is a small menu bar app. It fixes grammar, spelling and clumsy wording, but keeps your words and
@@ -54,7 +54,10 @@ No API key, no account, no tracking.
   that to ⌃⌥R once. Any other shortcut you set is kept, and you can change it in Settings.)
 - **Return** replaces with Polished. **1**, **2**, **3** replace with that version. **Esc** closes.
 - **Copy** puts that version on the clipboard. **Replace** pastes it over your highlighted text and then
-  puts your clipboard back as it was (unless you've copied something else in the meantime).
+  puts your clipboard back as it was (unless you've copied something else in the meantime). On Concise
+  and Detailed these buttons appear when you hover over the card (always with VoiceOver or Full Keyboard
+  Access).
+- Each version shows how it compares in length with what you wrote, for example "19 fewer words".
 - If the app you were in has closed or won't come to the front, Replace doesn't paste. It tells you, and
   leaves the new version on your clipboard.
 - Clipboard-history apps (Maccy, Paste, Raycast and others) are told to skip Reword's temporary clipboard
@@ -77,11 +80,11 @@ Settings (from the menu, or **⌘,** while the menu is open):
   command is, and a login check. Each keeps its own model and location.
 
 <p align="center">
-  <img src="docs/screens/settings-my-voice.png" width="600" alt="My Voice settings">
+  <img src="docs/screens/settings-my-voice.png" width="820" alt="My Voice settings">
 </p>
 
 <p align="center">
-  <img src="docs/screens/settings-ai-chatgpt.png" width="600" alt="AI settings with ChatGPT chosen">
+  <img src="docs/screens/settings-ai-chatgpt.png" width="820" alt="AI settings with ChatGPT chosen">
 </p>
 
 Only your settings are saved, on your Mac. Your text goes to Claude or ChatGPT to be rewritten and isn't
