@@ -6,6 +6,31 @@ import SwiftUI
 
 extension KeyboardShortcuts.Name {
     static let rewrite = Self("rewrite", default: .init(.r, modifiers: [.option, .command]))
+    static let debugWindow = Self("debugWindow", default: .init(.d, modifiers: [.option, .command]))
+}
+
+enum SettingsTab: String, CaseIterable, Identifiable {
+    case general, voice, claude
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .general: "General"
+        case .voice: "My Voice"
+        case .claude: "Claude"
+        }
+    }
+    var systemImage: String {
+        switch self {
+        case .general: "gearshape"
+        case .voice: "text.bubble"
+        case .claude: "apple.terminal"
+        }
+    }
+}
+
+enum WindowID {
+    static let settings = "settings"
+    static let debug = "debug"
 }
 
 /// Runs the whole flow: shortcut → grab selection → popup → rewrite → copy or replace.
@@ -14,10 +39,15 @@ extension KeyboardShortcuts.Name {
 final class AppController {
     let settings = SettingsStore()
     private(set) var accessibilityTrusted = Accessibility.isTrusted
+    private(set) var claudeHealth: ClaudeHealth?
+    var settingsTab: SettingsTab = .general
+
+    /// Set by a SwiftUI view that's always alive (the menu bar label), so AppKit code can open windows.
+    @ObservationIgnored var openWindowAction: ((String) -> Void)?
 
     @ObservationIgnored private let log = Logger(subsystem: "local.reword.Reword", category: "app")
     @ObservationIgnored private var panel: PopupPanel?
-    @ObservationIgnored private var popup = PopupModel()
+    @ObservationIgnored private let popup = PopupModel()
     @ObservationIgnored private var rewriteTask: Task<Void, Never>?
     @ObservationIgnored private var sourceApp: NSRunningApplication?
     @ObservationIgnored private var clickMonitor: Any?
@@ -26,12 +56,46 @@ final class AppController {
         KeyboardShortcuts.onKeyDown(for: .rewrite) { [weak self] in
             Task { await self?.rewriteSelection() }
         }
-        LaunchAtLogin.enableOnFirstRun()
-        if !accessibilityTrusted { Accessibility.requestIfNeeded() }
+        KeyboardShortcuts.onKeyDown(for: .debugWindow) { [weak self] in
+            self?.openWindow(WindowID.debug)
+        }
+        if !Self.isSnapshotRun {
+            LaunchAtLogin.enableOnFirstRun()
+            if !accessibilityTrusted { Accessibility.requestIfNeeded() }
+        }
+        wirePopup()
+        Task { await refreshClaudeHealth() }
     }
+
+    // MARK: - Status
 
     func refreshAccessibility() {
         accessibilityTrusted = Accessibility.isTrusted
+    }
+
+    func refreshClaudeHealth() async {
+        let override = settings.claudePath.isEmpty ? nil : settings.claudePath
+        claudeHealth = await ClaudeHealth.check(override: override)
+    }
+
+    var modelDisplayName: String {
+        settings.model.prefix(1).uppercased() + settings.model.dropFirst()
+    }
+
+    var shortcutDescription: String {
+        KeyboardShortcuts.getShortcut(for: .rewrite)?.description ?? "No shortcut"
+    }
+
+    // MARK: - Windows
+
+    func openWindow(_ id: String) {
+        openWindowAction?(id)
+        NSApp.activate()
+    }
+
+    func openSettings(tab: SettingsTab) {
+        settingsTab = tab
+        openWindow(WindowID.settings)
     }
 
     // MARK: - Flow
@@ -42,31 +106,35 @@ final class AppController {
         sourceApp = front?.bundleIdentifier == Bundle.main.bundleIdentifier ? nil : front
 
         guard accessibilityTrusted else {
-            show(.failed(message: "Reword needs Accessibility permission to copy and paste in other apps.",
-                         needsAccessibility: true), original: "")
+            show(.failed(.needsAccessibility), original: "")
             return
         }
 
         guard let text = await SelectionService.copySelection(),
               !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         else {
-            show(.failed(message: "No text selected. Highlight some text first, then press the shortcut.",
-                         needsAccessibility: false), original: "")
+            show(.failed(.noSelection), original: "")
             return
         }
 
-        show(.loading, original: text)
+        show(.loading(started: .now), original: text)
+        startRewrite(text)
+    }
+
+    private func startRewrite(_ text: String) {
         let rewriter = settings.makeRewriter()
+        let started = Date()
+        popup.state = .loading(started: started)
         rewriteTask?.cancel()
         rewriteTask = Task { [weak self] in
             do {
                 let result = try await rewriter.rewrite(text)
                 guard !Task.isCancelled else { return }
-                self?.popup.state = .loaded(result)
+                self?.popup.state = .loaded(result, took: Date().timeIntervalSince(started))
             } catch {
                 guard !Task.isCancelled else { return }
                 self?.log.error("Rewrite failed: \(error.localizedDescription, privacy: .public)")
-                self?.popup.state = .failed(message: error.localizedDescription, needsAccessibility: false)
+                self?.popup.state = .failed(PopupModel.Problem(error))
             }
         }
     }
@@ -86,17 +154,33 @@ final class AppController {
 
     // MARK: - Popup
 
-    private func show(_ state: PopupModel.State, original: String) {
-        popup.state = state
-        popup.original = original
+    private func wirePopup() {
         popup.onCopy = { [weak self] in self?.copy($0) }
         popup.onReplace = { [weak self] in self?.replace($0) }
         popup.onClose = { [weak self] in self?.closePopup() }
+        popup.onRetry = { [weak self] in
+            guard let self, !popup.original.isEmpty else { return }
+            startRewrite(popup.original)
+        }
         popup.onOpenAccessibilitySettings = { [weak self] in
             Accessibility.requestIfNeeded()
             Accessibility.openSystemSettings()
             self?.closePopup()
         }
+        popup.onOpenTerminal = {
+            if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Terminal") {
+                NSWorkspace.shared.openApplication(at: url, configuration: .init())
+            }
+        }
+        popup.onSetClaudeLocation = { [weak self] in
+            self?.closePopup()
+            self?.openSettings(tab: .claude)
+        }
+    }
+
+    private func show(_ state: PopupModel.State, original: String) {
+        popup.state = state
+        popup.original = original
 
         let panel = self.panel ?? makePanel()
         self.panel = panel
@@ -128,5 +212,14 @@ final class AppController {
         panel?.orderOut(nil)
         if let clickMonitor { NSEvent.removeMonitor(clickMonitor) }
         clickMonitor = nil
+    }
+
+    // MARK: - Screenshots
+
+    static var isSnapshotRun: Bool { CommandLine.arguments.contains("--snapshot") }
+
+    /// For `--snapshot` only: pretend the permission is or isn't granted.
+    func previewAccessibility(_ trusted: Bool) {
+        accessibilityTrusted = trusted
     }
 }

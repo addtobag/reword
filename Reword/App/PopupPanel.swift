@@ -8,14 +8,13 @@ final class PopupPanel: NSPanel {
     var onKey: (NSEvent) -> Bool = { _ in false }
 
     init<Content: View>(rootView: Content) {
-        super.init(contentRect: NSRect(x: 0, y: 0, width: 420, height: 200),
-                   styleMask: [.nonactivatingPanel, .titled, .fullSizeContentView],
+        super.init(contentRect: NSRect(x: 0, y: 0, width: Theme.popupWidth, height: 200),
+                   styleMask: [.nonactivatingPanel, .borderless],
                    backing: .buffered, defer: false)
-        titleVisibility = .hidden
-        titlebarAppearsTransparent = true
-        standardWindowButton(.closeButton)?.isHidden = true
-        standardWindowButton(.miniaturizeButton)?.isHidden = true
-        standardWindowButton(.zoomButton)?.isHidden = true
+        // The SwiftUI view draws its own rounded background.
+        isOpaque = false
+        backgroundColor = .clear
+        hasShadow = true
         isFloatingPanel = true
         level = .floating
         hidesOnDeactivate = false
@@ -26,6 +25,20 @@ final class PopupPanel: NSPanel {
         let hosting = NSHostingView(rootView: rootView)
         hosting.sizingOptions = [.preferredContentSize]
         contentView = hosting
+    }
+
+    /// Keeps the top edge still when the content grows (loading → versions), so it grows downwards.
+    private var anchorTop: CGFloat?
+
+    override func setFrame(_ frameRect: NSRect, display flag: Bool) {
+        var rect = frameRect
+        if let anchorTop, rect.size != frame.size {
+            rect.origin.y = anchorTop - rect.height
+            if let visible = screen?.visibleFrame, rect.minY < visible.minY + 8 {
+                rect.origin.y = visible.minY + 8
+            }
+        }
+        super.setFrame(rect, display: flag)
     }
 
     override var canBecomeKey: Bool { true }
@@ -47,7 +60,9 @@ final class PopupPanel: NSPanel {
             origin.x = min(max(origin.x, visible.minX + 8), visible.maxX - size.width - 8)
             origin.y = min(max(origin.y, visible.minY + 8), visible.maxY - size.height - 8)
         }
+        anchorTop = nil
         setFrameOrigin(origin)
+        anchorTop = origin.y + size.height
         orderFrontRegardless()
         makeKey()
     }

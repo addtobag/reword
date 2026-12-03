@@ -1,0 +1,134 @@
+import AppKit
+import RewordCore
+import SwiftUI
+
+/// `Reword.app/Contents/MacOS/Reword --snapshot <folder>` renders every screen state to PNGs and quits.
+/// Uses the real views in real windows, with sample text and a throwaway settings store
+/// (your own settings are not touched). Handy for design checks without Screen Recording permission.
+@MainActor
+enum Snapshotter {
+    static func run(controller: AppController) async {
+        let args = CommandLine.arguments
+        guard let i = args.firstIndex(of: "--snapshot") else { return }
+        let folder = URL(fileURLWithPath: i + 1 < args.count ? args[i + 1] : NSTemporaryDirectory() + "reword-snapshots")
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+
+        let original = "hey both, just a heads up i wont be able to make the call tomorow, ive got the dentist at 10 and its proberly going to run over. can we move it to thurs or i can just send my notes over if thats easier. cheers"
+        let sample = Rewrites(
+            polished: "Hey both, just a heads up, I won't be able to make the call tomorrow. I've got the dentist at 10 and it's probably going to run over. Can we move it to Thursday? Or I can just send my notes over if that's easier. Cheers",
+            concise: "Hey both, I can't make tomorrow's call, I've got the dentist at 10. Can we move it to Thursday? Or I can send my notes over. Cheers",
+            detailed: "Hey both, just a heads up, I won't be able to make the call tomorrow. I've got the dentist at 10 and it's probably going to run over, so I'd rather not hold you up. Can we move it to Thursday instead? If that doesn't work, I'm happy to send my notes over beforehand so you can crack on without me. Cheers")
+
+        let model = PopupModel()
+        model.original = original
+        func popup(_ name: String, _ state: PopupModel.State, dark: Bool = false) async {
+            model.state = state
+            await render(PopupView(model: model).padding(24), name: name, dark: dark, folder: folder, transparent: true)
+        }
+        await popup("popup-loading", .loading(started: Date().addingTimeInterval(-2)))
+        await popup("popup-three-versions", .loaded(sample, took: 4.1))
+        await popup("popup-three-versions-dark", .loaded(sample, took: 4.1), dark: true)
+        await popup("popup-error-claude-code-not-found", .failed(.claudeNotFound))
+        await popup("popup-error-not-logged-in", .failed(.notLoggedIn))
+        await popup("popup-error-timed-out", .failed(.timedOut(seconds: 25)))
+        await popup("popup-error-no-selection", .failed(.noSelection))
+
+        let wasTrusted = controller.accessibilityTrusted
+        controller.previewAccessibility(true)
+        await render(menu(controller), name: "menu-bar-menu-ready", folder: folder)
+        controller.previewAccessibility(false)
+        await render(menu(controller), name: "menu-bar-menu-accessibility-missing", folder: folder)
+
+        // Settings with sample voice data in a throwaway store.
+        let suite = "reword-snapshot"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        let store = SettingsStore(defaults: defaults)
+        store.styleNote = "UK English, casual. Short sentences. I say \"cheers\" not \"thanks\" and \"crack on\" a lot. Lowercase \"hey\" is fine in chat but fix it in emails. No emojis, no exclamation marks unless I used one."
+        store.samples = [
+            "Hi Sam, cheers for sending that over. Had a quick look and it mostly makes sense, just not sure about the timings on the second bit. Can we chat Monday?",
+            "Morning all, quick one. The client's moved the deadline to the 14th so we've got a bit more breathing room. I'd still like the first draft by Friday if poss though. Shout if that's a problem.",
+            "",
+        ]
+        await controller.refreshClaudeHealth()
+
+        controller.previewAccessibility(false)
+        controller.settingsTab = .general
+        await renderWindow(SettingsView(controller: controller, settings: store), title: "General",
+                           name: "settings-general-permission-missing", folder: folder)
+        controller.previewAccessibility(true)
+        await renderWindow(SettingsView(controller: controller, settings: store), title: "General",
+                           name: "settings-general-permission-allowed", folder: folder)
+        controller.settingsTab = .voice
+        await renderWindow(SettingsView(controller: controller, settings: store), title: "My Voice",
+                           name: "settings-my-voice", folder: folder)
+        controller.settingsTab = .claude
+        await renderWindow(SettingsView(controller: controller, settings: store), title: "Claude",
+                           name: "settings-claude", folder: folder)
+
+        defaults.removePersistentDomain(forName: suite)
+        controller.previewAccessibility(wasTrusted)
+        controller.settingsTab = .general
+        print("Snapshots written to \(folder.path)")
+        NSApp.terminate(nil)
+    }
+
+    private static func menu(_ controller: AppController) -> some View {
+        MenuContent(controller: controller)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+            .padding(24)
+    }
+
+    /// Borderless window, transparent around the view.
+    private static func render<V: View>(_ view: V, name: String, dark: Bool = false, folder: URL, transparent: Bool = true) async {
+        let window = NSWindow(contentRect: .zero, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isOpaque = false
+        window.backgroundColor = .clear
+        window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        let hosting = NSHostingView(rootView: view.environment(\.colorScheme, dark ? .dark : .light))
+        window.contentView = hosting
+        window.setContentSize(hosting.fittingSize)
+        window.setFrameOrigin(NSPoint(x: -10_000, y: -10_000))
+        window.orderFrontRegardless()
+        try? await Task.sleep(for: .milliseconds(400))
+        save(hosting, name: name, folder: folder, background: dark ? NSColor(white: 0.12, alpha: 1) : NSColor(calibratedRed: 0.83, green: 0.87, blue: 0.84, alpha: 1))
+        window.orderOut(nil)
+    }
+
+    /// Titled window, so the title bar is included.
+    private static func renderWindow<V: View>(_ view: V, title: String, name: String, folder: URL) async {
+        let window = NSWindow(contentRect: .zero, styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
+        window.title = title
+        window.appearance = NSAppearance(named: .aqua)
+        let hosting = NSHostingView(rootView: view)
+        window.contentView = hosting
+        window.setContentSize(hosting.fittingSize)
+        window.setFrameOrigin(NSPoint(x: -10_000, y: -10_000))
+        window.orderFrontRegardless()
+        try? await Task.sleep(for: .milliseconds(500))
+        window.setContentSize(hosting.fittingSize)
+        try? await Task.sleep(for: .milliseconds(200))
+        if let frameView = hosting.superview {
+            save(frameView, name: name, folder: folder, background: .windowBackgroundColor)
+        }
+        window.orderOut(nil)
+    }
+
+    private static func save(_ view: NSView, name: String, folder: URL, background: NSColor) {
+        let bounds = view.bounds
+        guard let rep = view.bitmapImageRepForCachingDisplay(in: bounds) else { return }
+        view.cacheDisplay(in: bounds, to: rep)
+        // Flatten onto a plain backdrop so translucent areas are readable in the PNG.
+        let image = NSImage(size: bounds.size)
+        image.addRepresentation(rep)
+        let out = NSImage(size: bounds.size)
+        out.lockFocus()
+        background.setFill()
+        NSRect(origin: .zero, size: bounds.size).fill()
+        image.draw(in: NSRect(origin: .zero, size: bounds.size))
+        out.unlockFocus()
+        guard let tiff = out.tiffRepresentation, let bitmap = NSBitmapImageRep(data: tiff),
+              let png = bitmap.representation(using: .png, properties: [:]) else { return }
+        try? png.write(to: folder.appendingPathComponent("\(name).png"))
+    }
+}

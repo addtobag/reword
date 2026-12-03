@@ -1,0 +1,8 @@
+#!/bin/zsh
+# One real rewrite through `claude -p`, using the same Rewriter as the app.
+# Usage: echo "hey can u send me that file" | scripts/smoke.sh [--model sonnet] [--note "UK English, casual"]
+set -euo pipefail
+cd "$(dirname "$0")/../Packages/RewordCore"
+export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
+swift build --product reword-smoke >/dev/null
+.build/debug/reword-smoke "$@"
