@@ -53,7 +53,12 @@ public enum PromptBuilder {
         their voice. If it isn't clearly shorter, cut more.
         - "detailed": a little fuller and clearer where the original was too brief, by expanding what is already \
         there. Do not add new sentences, requests, questions, offers or pleasantries. Every sentence must come from \
-        something in the original; if the original is already clear, stay close to "polished".
+        something in the original.
+
+        The three versions must never be identical. If the message is short (a sentence or two) and there's \
+        nothing to cut or expand, make "concise" and "detailed" a different wording of the same message instead: \
+        punchier for "concise", a touch fuller or smoother for "detailed". Still in the writer's voice, with the \
+        same meaning, and nothing new added.
         """)
 
         parts.append("Voice rules (follow all of them in every version):\n"
