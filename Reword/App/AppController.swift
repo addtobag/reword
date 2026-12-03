@@ -231,6 +231,10 @@ final class AppController {
     private func show(_ state: PopupModel.State, original: String) {
         popup.state = state
         popup.original = original
+        let mouse = NSEvent.mouseLocation
+        if let screen = NSScreen.screens.first(where: { NSMouseInRect(mouse, $0.frame, false) }) ?? NSScreen.main {
+            popup.maxTextHeight = max(Theme.cardTextMaxFloor, (screen.visibleFrame.height - Theme.popupChrome) / 3)
+        }
 
         let panel = self.panel ?? makePanel()
         self.panel = panel
