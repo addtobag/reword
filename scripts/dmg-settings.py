@@ -10,7 +10,8 @@ format = "UDZO"
 filesystem = "HFS+"
 files = [app]
 symlinks = {"Applications": "/Applications"}
-hide_extension = [appname]
+hide_extensions = [appname]
+icon = os.path.join(app, "Contents/Resources/AppIcon.icns")  # the mounted disk shows the Reword icon
 
 background = defines["background"]  # noqa: F821 (background@2x.png next to it is picked up too)
 show_status_bar = False

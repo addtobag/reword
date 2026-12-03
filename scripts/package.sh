@@ -53,10 +53,15 @@ fi
 ditto -c -k --keepParent "$app" "$zip"
 
 # Reword.dmg: the drag-to-Applications window (background from make-dmg-background.swift, layout in
-# dmg-settings.py). dmgbuild lives in a venv under build/, made on first use.
+# dmg-settings.py). dmgbuild lives in a venv under build/, made on first use with uv. It must be 2.0+
+# (1.6.6 and older write a background bookmark that macOS 26.2+ Finder rejects, losing the whole layout).
 dmg="dist/Reword.dmg"
 rm -f "$dmg"
-[[ -x build/dmg-venv/bin/dmgbuild ]] || { python3 -m venv build/dmg-venv && build/dmg-venv/bin/pip install -q --disable-pip-version-check dmgbuild; }
+if ! build/dmg-venv/bin/dmgbuild --version 2>/dev/null | grep -q "dmgbuild [2-9]"; then
+  command -v uv >/dev/null || { echo "Making the DMG needs uv (https://docs.astral.sh/uv/)" >&2; exit 1; }
+  rm -rf build/dmg-venv
+  uv venv -q --python 3.12 build/dmg-venv && uv pip install -q --python build/dmg-venv/bin/python "dmgbuild>=2,<3"
+fi
 swift scripts/make-dmg-background.swift build/dmg >/dev/null
 build/dmg-venv/bin/dmgbuild -s scripts/dmg-settings.py -D app="$app" -D background=build/dmg/background.png Reword "$dmg" 2>&1 \
   | grep -v -E "deprecated" || true
