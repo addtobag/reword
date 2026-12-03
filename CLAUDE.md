@@ -9,14 +9,14 @@ Always set `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer` (the scrip
 - Build: `scripts/build.sh` (runs `xcodegen generate`, then `xcodebuild` into `build/`). The `.xcodeproj` is generated from `project.yml`; never edit or commit it.
 - Unit tests: `scripts/test.sh` (= `swift test` in `Packages/RewordCore`). Add tests there for any logic.
 - Real rewrite through `claude`: `echo "text" | scripts/smoke.sh` (add `--provider chatgpt` for `codex`).
-- Screenshots of every screen: `scripts/snapshot.sh docs/screens` (runs the app with `--snapshot`; works without Screen Recording permission).
+- Screenshots of every screen: `scripts/snapshot.sh docs/screens` (runs the app with `--snapshot`; works without Screen Recording permission). The capture can't record real Liquid Glass or the desktop, so screenshots show the macOS 14–15 fallback look on a drawn wallpaper.
 
 ## Layout
 
 - `Packages/RewordCore`: testable logic (prompt, `claude -p` / `codex exec` runner, parsing, settings). No AppKit. `Provider` (claude / chatgpt) picks the tool; `CodexCLI` holds everything Codex-specific.
 - `Reword/App`: `AppController` (flow), `PopupPanel`, `PopupModel`, `Snapshotter`.
 - `Reword/Services`: clipboard, keystrokes, Accessibility, launch at login.
-- `Reword/Views`: SwiftUI screens. All colours and sizes come from `Theme.swift` (taken from design D-92); don't type new colours or sizes into views.
+- `Reword/Views`: SwiftUI screens. All colours and sizes come from `Theme.swift` (design D-101 B "Float", Liquid Glass); don't type new colours or sizes into views. Glass goes through `Glass.swift`: real `glassEffect` on macOS 26+, materials with the same layout on 14–15.
 
 ## Rules
 

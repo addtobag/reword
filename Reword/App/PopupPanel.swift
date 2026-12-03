@@ -8,13 +8,13 @@ final class PopupPanel: NSPanel {
     var onKey: (NSEvent) -> Bool = { _ in false }
 
     init<Content: View>(rootView: Content) {
-        super.init(contentRect: NSRect(x: 0, y: 0, width: Theme.popupWidth, height: 200),
+        super.init(contentRect: NSRect(x: 0, y: 0, width: Theme.popupWidth + 2 * Theme.popupShadowRoom, height: 200),
                    styleMask: [.nonactivatingPanel, .borderless],
                    backing: .buffered, defer: false)
-        // The SwiftUI view draws its own rounded background.
+        // The SwiftUI view draws its own glass pieces and their soft shadows (with clear room round them).
         isOpaque = false
         backgroundColor = .clear
-        hasShadow = true
+        hasShadow = false
         isFloatingPanel = true
         level = .floating
         hidesOnDeactivate = false
@@ -34,8 +34,9 @@ final class PopupPanel: NSPanel {
         var rect = frameRect
         if let anchorTop, rect.size != frame.size {
             rect.origin.y = anchorTop - rect.height
-            if let visible = screen?.visibleFrame, rect.minY < visible.minY + 8 {
-                rect.origin.y = visible.minY + 8
+            let lowest = (screen?.visibleFrame.minY ?? 0) + 8 - Theme.popupShadowRoom
+            if screen != nil, rect.minY < lowest {
+                rect.origin.y = lowest
             }
         }
         super.setFrame(rect, display: flag)
@@ -55,10 +56,12 @@ final class PopupPanel: NSPanel {
         let screen = NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main
         layoutIfNeeded()
         let size = frame.size
-        var origin = NSPoint(x: mouse.x + 8, y: mouse.y - size.height - 8)
+        // The panel has clear shadow room round the visible pieces; place the pieces, not the panel edge.
+        let room = Theme.popupShadowRoom
+        var origin = NSPoint(x: mouse.x + 8 - room, y: mouse.y - size.height - 8 + room)
         if let visible = screen?.visibleFrame {
-            origin.x = min(max(origin.x, visible.minX + 8), visible.maxX - size.width - 8)
-            origin.y = min(max(origin.y, visible.minY + 8), visible.maxY - size.height - 8)
+            origin.x = min(max(origin.x, visible.minX + 8 - room), visible.maxX - size.width - 8 + room)
+            origin.y = min(max(origin.y, visible.minY + 8 - room), visible.maxY - size.height - 8 + room)
         }
         anchorTop = nil
         setFrameOrigin(origin)
