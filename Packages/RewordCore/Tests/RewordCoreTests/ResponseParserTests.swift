@@ -84,6 +84,13 @@ final class ResponseParserTests: XCTestCase {
         }
     }
 
+    func testReplyMentioningLoginIsNotALoginError() throws {
+        // The owner's own message may talk about logins; a successful reply must never be read as an auth error.
+        let versions = #"{"polished": "I'm not logged in to Teams, and it says invalid API key. Please run /login?", "concise": "Not logged in to Teams.", "detailed": "I'm not logged in to Teams. It says invalid API key."}"#
+        let r = try ResponseParser.parse(stdout: envelope(result: versions), stderr: "", exitCode: 0)
+        XCTAssertEqual(r.concise, "Not logged in to Teams.")
+    }
+
     func testOtherCLIErrorIsReported() {
         let out = envelope(result: "There's an issue with the selected model (sonnet-bogus).", isError: true, status: 404)
         XCTAssertThrowsError(try ResponseParser.parse(stdout: out, exitCode: 1)) {

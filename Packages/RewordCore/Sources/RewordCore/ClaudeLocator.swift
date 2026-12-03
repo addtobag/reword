@@ -9,10 +9,18 @@ public struct ClaudeLocator: Sendable {
 
     public init(home: URL = FileManager.default.homeDirectoryForCurrentUser,
                 pathEnvironment: String = ProcessInfo.processInfo.environment["PATH"] ?? "",
-                isExecutable: @escaping @Sendable (String) -> Bool = { FileManager.default.isExecutableFile(atPath: $0) }) {
+                isExecutable: @escaping @Sendable (String) -> Bool = ClaudeLocator.isExecutableFile) {
         self.home = home
         self.pathEnvironment = pathEnvironment
         self.isExecutable = isExecutable
+    }
+
+    /// An executable regular file (or a link to one). Folders are "executable" to the file system but not runnable.
+    public static func isExecutableFile(_ path: String) -> Bool {
+        var isDirectory: ObjCBool = false
+        return FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory)
+            && !isDirectory.boolValue
+            && FileManager.default.isExecutableFile(atPath: path)
     }
 
     /// Places to look, most likely first.

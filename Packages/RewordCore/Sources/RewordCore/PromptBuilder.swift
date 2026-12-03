@@ -29,6 +29,7 @@ public enum PromptBuilder {
         "Keep the tone and formality of the original. A casual chat message stays casual.",
         "Use UK English spelling.",
         "Do not add pleasantries such as \"I hope this finds you well\".",
+        "Do not add closing lines such as \"Please let me know if that works\" or \"Thanks in advance\".",
         "Never use em dashes (—). Use a comma, full stop or brackets instead.",
         "No buzzwords or corporate filler.",
         "No emojis unless the original had them; keep any the original had.",
@@ -46,8 +47,11 @@ public enum PromptBuilder {
 
         - "polished": the same message with grammar, spelling, punctuation and awkward phrasing fixed. \
         As close to the original as possible.
-        - "concise": the same message, tighter and shorter, still in their voice.
-        - "detailed": a little fuller and clearer where the original was too brief. Do not invent anything.
+        - "concise": noticeably shorter than the original, roughly two thirds of its length or less. Cut filler, \
+        hedging and repetition, but keep every fact, request and question, and keep it in their voice.
+        - "detailed": a little fuller and clearer where the original was too brief, by expanding what is already \
+        there. Do not add new sentences, requests, questions, offers or pleasantries. Every sentence must come from \
+        something in the original; if the original is already clear, stay close to "polished".
         """)
 
         parts.append("Voice rules (follow all of them in every version):\n"

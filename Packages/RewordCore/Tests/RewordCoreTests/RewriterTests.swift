@@ -68,6 +68,39 @@ final class RewriterTests: XCTestCase {
         }
     }
 
+    func testTimeoutKillsTheWholeProcessGroup() async throws {
+        // A child that ignores SIGTERM and has a grandchild; both must be gone after the force-kill.
+        let pidFile = FileManager.default.temporaryDirectory.appendingPathComponent("reword-pg-\(UUID().uuidString)").path
+        let script = "trap '' TERM; sleep 30 & echo $! > '\(pidFile)'; wait"
+        var runner = ProcessRunner()
+        runner.killGrace = 0.5
+        do {
+            _ = try await runner.run(executable: URL(fileURLWithPath: "/bin/sh"), arguments: ["-c", script], stdin: "",
+                                     environment: [:], workingDirectory: URL(fileURLWithPath: "/tmp"), timeout: 0.5)
+            XCTFail("should time out")
+        } catch is ProcessTimedOut {}
+        try await Task.sleep(for: .milliseconds(1500))
+        let grandchild = try XCTUnwrap(Int32(String(contentsOfFile: pidFile, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)))
+        XCTAssertNotEqual(kill(grandchild, 0), 0, "grandchild \(grandchild) still running")
+    }
+
+    func testChildThatNeverReadsStdinStillTimesOutAndDoesNotCrash() async throws {
+        // 1 MB of stdin to a child that exits without reading: the write gets EPIPE, not a crash.
+        let big = String(repeating: "x", count: 1_000_000)
+        let quick = try await ProcessRunner().run(executable: URL(fileURLWithPath: "/usr/bin/true"), arguments: [], stdin: big,
+                                                  environment: [:], workingDirectory: URL(fileURLWithPath: "/tmp"), timeout: 5)
+        XCTAssertEqual(quick.exitCode, 0)
+        // And one that never reads and never exits still hits the timeout.
+        let start = Date()
+        do {
+            _ = try await ProcessRunner().run(executable: URL(fileURLWithPath: "/bin/sleep"), arguments: ["10"], stdin: big,
+                                              environment: [:], workingDirectory: URL(fileURLWithPath: "/tmp"), timeout: 0.5)
+            XCTFail("should time out")
+        } catch is ProcessTimedOut {
+            XCTAssertLessThan(Date().timeIntervalSince(start), 3)
+        }
+    }
+
     func testRealRunnerPassesStdin() async throws {
         let result = try await ProcessRunner().run(executable: URL(fileURLWithPath: "/bin/cat"), arguments: [], stdin: "hello there",
                                                    environment: [:], workingDirectory: URL(fileURLWithPath: "/tmp"), timeout: 5)

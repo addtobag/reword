@@ -39,6 +39,9 @@ public struct Rewriter: Sendable {
             "--strict-mcp-config",
             "--disable-slash-commands",
             "--no-session-persistence",
+            // Load no user/project/local settings: no hooks see the owner's text, and no CLAUDE.md
+            // changes the voice. Login still works (it isn't a setting).
+            "--setting-sources=",
         ]
     }
 
@@ -68,6 +71,8 @@ public struct Rewriter: Sendable {
             throw RewriteError.timedOut(seconds: Int(timeout))
         } catch let error as RewriteError {
             throw error
+        } catch let error as ProcessLaunchFailed where error.code == ENOENT || error.code == EACCES {
+            throw RewriteError.claudeNotFound
         } catch {
             throw RewriteError.claudeFailed(error.localizedDescription)
         }

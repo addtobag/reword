@@ -22,7 +22,13 @@ public enum ResponseParser {
     public static func parse(stdout: String, stderr: String = "", exitCode: Int32 = 0) throws -> Rewrites {
         let envelope = findEnvelope(in: stdout)
 
-        if looksLikeNotLoggedIn(envelope?.result ?? "", stderr, stdout, status: envelope?.api_error_status) {
+        // Only look for login problems where the CLI reports errors: stderr, a 401, the result text of an
+        // error envelope, or plain-text stdout from a failed run. Never in a successful reply, which is the
+        // owner's own message rewritten and could well mention "not logged in".
+        var errorTexts = [stderr]
+        if envelope?.is_error == true { errorTexts.append(envelope?.result ?? "") }
+        if envelope == nil && exitCode != 0 { errorTexts.append(stdout) }
+        if envelope?.api_error_status == 401 || looksLikeNotLoggedIn(errorTexts) {
             throw RewriteError.notLoggedIn
         }
 
@@ -111,8 +117,7 @@ public enum ResponseParser {
         return nil
     }
 
-    static func looksLikeNotLoggedIn(_ texts: String..., status: Int?) -> Bool {
-        if status == 401 { return true }
+    static func looksLikeNotLoggedIn(_ texts: [String]) -> Bool {
         let haystack = texts.joined(separator: "\n").lowercased()
         let markers = ["not logged in", "please run /login", "invalid api key", "oauth token has expired",
                        "authentication_error", "login required"]

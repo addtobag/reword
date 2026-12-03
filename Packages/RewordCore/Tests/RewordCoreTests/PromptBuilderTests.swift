@@ -16,6 +16,13 @@ final class PromptBuilderTests: XCTestCase {
         XCTAssertTrue(prompt.contains(#"{"polished": "...", "concise": "...", "detailed": "..."}"#))
     }
 
+    func testVersionInstructionsLimitConciseAndDetailed() {
+        let prompt = PromptBuilder.systemPrompt(voice: VoiceProfile())
+        XCTAssertTrue(prompt.contains("two thirds of its length"))
+        XCTAssertTrue(prompt.contains("Do not add new sentences, requests, questions, offers or pleasantries"))
+        XCTAssertTrue(prompt.contains("Please let me know if that works"))
+    }
+
     func testOmitsStyleAndSamplesSectionsWhenEmpty() {
         let prompt = PromptBuilder.systemPrompt(voice: VoiceProfile(styleNote: "  \n", samples: ["", "   "]))
         XCTAssertFalse(prompt.contains("<style_note>"))
@@ -55,6 +62,7 @@ final class PromptBuilderTests: XCTestCase {
         XCTAssertEqual(value(after: "--tools", in: args), "")
         XCTAssertTrue(value(after: "--system-prompt", in: args)?.contains("casual") ?? false)
         XCTAssertTrue(args.contains("--no-session-persistence"))
+        XCTAssertTrue(args.contains("--setting-sources="), "hooks and CLAUDE.md must not load")
 
         XCTAssertEqual(value(after: "--model", in: Rewriter(model: "opus").arguments()), "opus")
     }
