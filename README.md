@@ -7,7 +7,7 @@
 <p align="center">
   Highlight text anywhere on your Mac, press <b>⌃⌥R</b>, and get three better versions that still sound like you.
   <br><br>
-  <a href="https://github.com/addtobag/reword/releases/latest/download/Reword.zip"><b>Download for Mac</b></a>
+  <a href="https://github.com/addtobag/reword/releases/latest/download/Reword.dmg"><b>Download for Mac</b></a>
   ·
   macOS 14 or later · Apple silicon and Intel · Free
 </p>
