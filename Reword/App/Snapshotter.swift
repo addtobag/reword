@@ -40,6 +40,8 @@ enum Snapshotter {
         controller.previewAccessibility(false)
         await render(menu(controller), name: "menu-bar-menu-accessibility-missing", folder: folder)
 
+        saveMenuBarIcons(folder: folder)
+
         // Settings with sample voice data in a throwaway store.
         let suite = "reword-snapshot"
         let defaults = UserDefaults(suiteName: suite)!
@@ -72,6 +74,41 @@ enum Snapshotter {
         controller.settingsTab = .general
         print("Snapshots written to \(folder.path)")
         NSApp.terminate(nil)
+    }
+
+    /// The template menu bar icon as macOS tints it: black on a light bar, white on a dark one, with and without the dot.
+    private static func saveMenuBarIcons(folder: URL) {
+        let scale: CGFloat = 4
+        let cell = NSSize(width: 40, height: 24)
+        let out = NSImage(size: NSSize(width: cell.width * 2, height: cell.height * 2))
+        out.lockFocus()
+        for (row, dark) in [false, true].enumerated() {
+            let bar = dark ? NSColor(white: 0.16, alpha: 1) : NSColor(white: 0.93, alpha: 1)
+            let ink = dark ? NSColor.white : NSColor.black
+            for (col, attention) in [false, true].enumerated() {
+                let rect = NSRect(x: CGFloat(col) * cell.width, y: CGFloat(1 - row) * cell.height, width: cell.width, height: cell.height)
+                bar.setFill(); rect.fill()
+                let icon = MenuBarIcon.image(needsAttention: attention)
+                let tinted = NSImage(size: icon.size, flipped: false) { r in
+                    icon.draw(in: r)
+                    ink.set()
+                    r.fill(using: .sourceAtop)
+                    return true
+                }
+                tinted.draw(in: NSRect(x: rect.midX - icon.size.width / 2, y: rect.midY - icon.size.height / 2,
+                                       width: icon.size.width, height: icon.size.height))
+            }
+        }
+        out.unlockFocus()
+        let big = NSImage(size: NSSize(width: out.size.width * scale, height: out.size.height * scale))
+        big.lockFocus()
+        NSGraphicsContext.current?.imageInterpolation = .high
+        out.draw(in: NSRect(origin: .zero, size: big.size))
+        big.unlockFocus()
+        if let tiff = big.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff),
+           let png = rep.representation(using: .png, properties: [:]) {
+            try? png.write(to: folder.appendingPathComponent("menu-bar-icon.png"))
+        }
     }
 
     private static func menu(_ controller: AppController) -> some View {

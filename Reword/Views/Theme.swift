@@ -44,6 +44,8 @@ enum Theme {
     static let cardRadius: CGFloat = 8
     static let groupRadius: CGFloat = 8
     static let pad: CGFloat = 12
+    static let menuBarIconWidth: CGFloat = 19
+    static let menuBarIconHeight: CGFloat = 16
     static let buttonHeight: CGFloat = 22
     static let buttonHeightLarge: CGFloat = 24
     static let buttonRadius: CGFloat = 6

@@ -65,6 +65,14 @@ final class AppController {
         }
         wirePopup()
         Task { await refreshClaudeHealth() }
+        // Notice when the owner grants Accessibility in System Settings, so the menu bar dot goes away
+        // without having to open the menu. Cheap check, only while it's missing.
+        Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] timer in
+            MainActor.assumeIsolated {
+                guard let self else { timer.invalidate(); return }
+                if !self.accessibilityTrusted { self.refreshAccessibility() }
+            }
+        }
     }
 
     // MARK: - Status

@@ -27,22 +27,34 @@ struct RewordGlyphView: View {
 }
 
 enum MenuBarIcon {
-    /// Template image for the menu bar, with an orange dot when something needs attention.
-    @MainActor
+    /// Always a template image: macOS tints it (white in a dark menu bar, black in a light one, dimmed when
+    /// inactive) like every other menu bar icon. While something needs attention a small dot is added in the
+    /// same tint, cut out from the glyph. A coloured dot isn't possible in a template image.
     static func image(needsAttention: Bool) -> NSImage {
-        let view = ZStack(alignment: .topTrailing) {
-            RewordGlyphView(size: 16).foregroundStyle(.black)
+        let size = NSSize(width: Theme.menuBarIconWidth, height: Theme.menuBarIconHeight)
+        let image = NSImage(size: size, flipped: true) { rect in
+            guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
+            // The glyph sits on its 16×16 grid, left-aligned, leaving room on the right for the dot.
+            let glyph = RewordGlyph().path(in: CGRect(x: 0, y: 0, width: 16, height: 16)).cgPath
+            ctx.setStrokeColor(NSColor.black.cgColor)
+            ctx.setLineWidth(1.5)
+            ctx.setLineCap(.round)
+            ctx.setLineJoin(.round)
+            ctx.addPath(glyph)
+            ctx.strokePath()
             if needsAttention {
-                Circle().fill(Color.orange).frame(width: 5, height: 5).offset(x: 1, y: -1)
+                let centre = CGPoint(x: rect.maxX - 2.5, y: 2.5)
+                // Clear a ring round the dot so it reads as a badge, not part of the arrow.
+                ctx.setBlendMode(.clear)
+                ctx.fillEllipse(in: CGRect(x: centre.x - 3.5, y: centre.y - 3.5, width: 7, height: 7))
+                ctx.setBlendMode(.normal)
+                ctx.setFillColor(NSColor.black.cgColor)
+                ctx.fillEllipse(in: CGRect(x: centre.x - 2.25, y: centre.y - 2.25, width: 4.5, height: 4.5))
             }
+            return true
         }
-        .frame(width: 18, height: 16)
-        let renderer = ImageRenderer(content: view)
-        renderer.scale = 2
-        let image = renderer.nsImage ?? NSImage()
-        image.size = NSSize(width: 18, height: 16)
-        // Template so macOS tints it for light/dark menu bars; the dot loses its colour but stays visible.
-        image.isTemplate = !needsAttention
+        image.isTemplate = true
+        image.accessibilityDescription = needsAttention ? "Reword: needs permission" : "Reword"
         return image
     }
 }
