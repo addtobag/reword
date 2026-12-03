@@ -45,6 +45,8 @@ final class PopupModel {
 
     var state: State = .loading(started: .now)
     var original: String = ""
+    /// Tallest a version's text may get before it scrolls inside its card; set from the screen.
+    var maxTextHeight: CGFloat = Theme.cardTextMaxDefault
 
     var onCopy: (RewriteStyle) -> Void = { _ in }
     var onReplace: (RewriteStyle) -> Void = { _ in }

@@ -29,6 +29,12 @@ enum Snapshotter {
         await popup("popup-loading", .loading(started: Date().addingTimeInterval(-2)))
         await popup("popup-three-versions", .loaded(sample, took: 4.1))
         await popup("popup-three-versions-dark", .loaded(sample, took: 4.1), dark: true)
+        // Long text on a 1440×900 screen: each version scrolls inside its card so the popup fits.
+        let long = (1...9).map { "Paragraph \($0): we started this to fix something I'd watched for years, teams retyping order spreadsheets by hand, line by line, into their systems." }
+            .joined(separator: "\n\n")
+        model.maxTextHeight = max(Theme.cardTextMaxFloor, (875 - Theme.popupChrome) / 3)
+        await popup("popup-long-text", .loaded(Rewrites(polished: long, concise: long, detailed: long), took: 9.3))
+        model.maxTextHeight = Theme.cardTextMaxDefault
         await popup("popup-error-claude-code-not-found", .failed(.notFound(.claude)))
         await popup("popup-error-not-logged-in", .failed(.notLoggedIn(.claude)))
         await popup("popup-error-timed-out", .failed(.timedOut(.claude, seconds: 25)))
