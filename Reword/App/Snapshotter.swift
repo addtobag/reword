@@ -23,7 +23,8 @@ enum Snapshotter {
         model.original = original
         func popup(_ name: String, _ state: PopupModel.State, dark: Bool = false) async {
             model.state = state
-            await render(PopupView(model: model).padding(24), name: name, dark: dark, folder: folder, transparent: true)
+            // On a wallpaper-like backdrop inside the window, so the glass has something to show through.
+            await render(PopupView(model: model).background(wallpaper(dark: dark)), name: name, dark: dark, folder: folder, transparent: true)
         }
         await popup("popup-loading", .loading(started: Date().addingTimeInterval(-2)))
         await popup("popup-three-versions", .loaded(sample, took: 4.1))
@@ -136,6 +137,20 @@ enum Snapshotter {
         }
     }
 
+    /// Snapshot-only stand-in for the desktop (the design's blue-to-peach wallpaper).
+    private static func wallpaper(dark: Bool) -> some View {
+        LinearGradient(colors: dark
+                       ? [Color(red: 0.04, green: 0.08, blue: 0.19), Color(red: 0.10, green: 0.12, blue: 0.30), Color(red: 0.35, green: 0.15, blue: 0.25)]
+                       : [Color(red: 0.23, green: 0.44, blue: 0.85), Color(red: 0.60, green: 0.72, blue: 0.96), Color(red: 0.94, green: 0.72, blue: 0.60)],
+                       startPoint: .topLeading, endPoint: .bottomTrailing)
+    }
+
+    private static var wallpaperGradient: NSGradient {
+        NSGradient(colors: [NSColor(red: 0.23, green: 0.44, blue: 0.85, alpha: 1),
+                            NSColor(red: 0.60, green: 0.72, blue: 0.96, alpha: 1),
+                            NSColor(red: 0.94, green: 0.72, blue: 0.60, alpha: 1)])!
+    }
+
     private static func menu(_ controller: AppController) -> some View {
         MenuContent(controller: controller)
             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
@@ -148,7 +163,7 @@ enum Snapshotter {
         window.isOpaque = false
         window.backgroundColor = .clear
         window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
-        let hosting = NSHostingView(rootView: view.environment(\.colorScheme, dark ? .dark : .light))
+        let hosting = NSHostingView(rootView: view.environment(\.colorScheme, dark ? .dark : .light).environment(\.glassFallback, true))
         window.contentView = hosting
         window.setContentSize(hosting.fittingSize)
         window.setFrameOrigin(NSPoint(x: -10_000, y: -10_000))
@@ -162,8 +177,9 @@ enum Snapshotter {
     private static func renderWindow<V: View>(_ view: V, title: String, name: String, folder: URL) async {
         let window = NSWindow(contentRect: .zero, styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
         window.title = title
+        window.titleVisibility = .hidden   // as the real Settings window (.hiddenTitleBar)
         window.appearance = NSAppearance(named: .aqua)
-        let hosting = NSHostingView(rootView: view)
+        let hosting = NSHostingView(rootView: view.environment(\.glassFallback, true).environment(\.behindWindowBlur, false))
         window.contentView = hosting
         window.setContentSize(hosting.fittingSize)
         window.setFrameOrigin(NSPoint(x: -10_000, y: -10_000))
@@ -172,12 +188,13 @@ enum Snapshotter {
         window.setContentSize(hosting.fittingSize)
         try? await Task.sleep(for: .milliseconds(200))
         if let frameView = hosting.superview {
-            save(frameView, name: name, folder: folder, background: .windowBackgroundColor)
+            // The window is see-through; the snapshot can't capture the real desktop, so put a wallpaper behind it.
+            save(frameView, name: name, folder: folder, background: .windowBackgroundColor, gradient: wallpaperGradient)
         }
         window.orderOut(nil)
     }
 
-    private static func save(_ view: NSView, name: String, folder: URL, background: NSColor) {
+    private static func save(_ view: NSView, name: String, folder: URL, background: NSColor, gradient: NSGradient? = nil) {
         let bounds = view.bounds
         guard let rep = view.bitmapImageRepForCachingDisplay(in: bounds) else { return }
         view.cacheDisplay(in: bounds, to: rep)
@@ -186,8 +203,12 @@ enum Snapshotter {
         image.addRepresentation(rep)
         let out = NSImage(size: bounds.size)
         out.lockFocus()
-        background.setFill()
-        NSRect(origin: .zero, size: bounds.size).fill()
+        if let gradient {
+            gradient.draw(in: NSRect(origin: .zero, size: bounds.size), angle: -30)
+        } else {
+            background.setFill()
+            NSRect(origin: .zero, size: bounds.size).fill()
+        }
         image.draw(in: NSRect(origin: .zero, size: bounds.size))
         out.unlockFocus()
         guard let tiff = out.tiffRepresentation, let bitmap = NSBitmapImageRep(data: tiff),

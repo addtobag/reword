@@ -2,138 +2,162 @@ import AppKit
 import RewordCore
 import SwiftUI
 
-/// The floating popup (design D-92: loading, three versions, errors). Behaviour lives in PopupModel / AppController.
+/// The floating popup (design D-101 B "Float": separate glass pieces — header pill, version cards,
+/// keyboard hint). Behaviour lives in PopupModel / AppController.
 struct PopupView: View {
     let model: PopupModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            header
-                .padding(.horizontal, Theme.pad)
-                .padding(.top, 11)
-                .padding(.bottom, 9)
+        // Spacing 0 so the pieces never melt into each other.
+        GlassGroup { stack }
+        // Clear room round the pieces so their shadows aren't clipped by the panel.
+        .padding(Theme.popupShadowRoom)
+    }
 
+    private var stack: some View {
+        VStack(alignment: .leading, spacing: Theme.stackGap) {
+            header
             if showsOriginal {
                 OriginalStrip(text: model.originalPreview)
-                    .padding(.horizontal, Theme.pad)
             }
-
             content
         }
         .frame(width: Theme.popupWidth)
-        .background(.regularMaterial)
-        .clipShape(RoundedRectangle(cornerRadius: Theme.popupRadius))
-        .overlay(RoundedRectangle(cornerRadius: Theme.popupRadius).strokeBorder(Theme.separator, lineWidth: 0.5))
     }
 
+    /// The "Your text" strip helps while waiting and on errors; the design leaves it off the finished versions.
     private var showsOriginal: Bool {
         if model.original.isEmpty { return false }
-        if case .failed(let problem) = model.state, problem.hidesOriginal { return false }
-        return true
+        switch model.state {
+        case .loaded: return false
+        case .failed(let problem): return !problem.hidesOriginal
+        case .loading: return true
+        }
     }
 
-    @ViewBuilder private var header: some View {
-        HStack(spacing: 7) {
+    private var header: some View {
+        HStack(spacing: 8) {
             switch model.state {
             case .loading(let started):
                 LoadingRing()
-                Text("Rewording…").font(.system(size: Theme.body, weight: .semibold))
+                Text("Rewording…").fontWeight(.semibold)
                 TimelineView(.periodic(from: started, by: 1)) { context in
                     Text("\(max(0, Int(context.date.timeIntervalSince(started))))s")
-                        .font(.system(size: Theme.small).monospacedDigit())
+                        .monospacedDigit()
                         .foregroundStyle(Theme.text2)
                 }
             case .loaded(_, let took):
-                RewordGlyphView(size: 15).foregroundStyle(Theme.accent)
-                Text("Reword").font(.system(size: Theme.body, weight: .semibold))
-                Text("3 versions · \(String(format: "%.1f", took))s")
-                    .font(.system(size: Theme.small)).foregroundStyle(Theme.text2)
+                RewordGlyphView(size: Theme.glyphSize).foregroundStyle(Theme.accent)
+                Text("Reword").fontWeight(.semibold)
+                Text("3 versions in \(String(format: "%.1f", took))s").foregroundStyle(Theme.text2)
             case .failed:
-                RewordGlyphView(size: 15).foregroundStyle(Theme.accent)
-                Text("Reword").font(.system(size: Theme.body, weight: .semibold))
+                RewordGlyphView(size: Theme.glyphSize).foregroundStyle(Theme.accent)
+                Text("Reword").fontWeight(.semibold)
             }
-            Spacer()
-            Button(action: model.onClose) {
-                Image(systemName: "xmark").font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.text2)
-                    .frame(width: 16, height: 16).contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .help("Close (esc)")
+            CloseButton(action: model.onClose)
+                .padding(.leading, 4)
         }
+        .font(.system(size: Theme.pill))
+        .padding(.leading, 12)
+        .padding(.trailing, 6)
+        .frame(height: Theme.headerHeight)
+        .glassCard(Capsule())
     }
 
     @ViewBuilder private var content: some View {
         switch model.state {
         case .loading:
-            VStack(spacing: 6) {
-                ForEach(Array(RewriteStyle.allCases.enumerated()), id: \.offset) { index, style in
-                    VersionCard(number: index + 1, style: style, highlighted: index == 0) {
-                        SkeletonLines(count: [3, 2, 4][index])
-                    } actions: { EmptyView() }
-                }
+            ForEach(Array(RewriteStyle.allCases.enumerated()), id: \.offset) { index, style in
+                VersionCard(number: index + 1, style: style, highlighted: index == 0, delta: nil, hasActions: false) {
+                    SkeletonLines(count: [3, 2, 4][index])
+                } actions: { EmptyView() }
             }
-            .padding(Theme.pad - 4)
-            .padding(.top, 2)
-            Divider().opacity(0.6)
-            HStack {
-                Text("Usually takes 3 to 8 seconds").font(.system(size: Theme.small)).foregroundStyle(Theme.text2)
-                Spacer()
-                KeyCap(label: "esc")
-                Text("Cancel").font(.system(size: Theme.small)).foregroundStyle(Theme.text2)
+            HintPill {
+                Text("Usually takes 3 to 8 seconds")
+                KeyCap(label: "esc", fill: Theme.hintKey, ink: .white).padding(.leading, 6)
+                Text("cancel")
             }
-            .padding(.horizontal, Theme.pad)
-            .padding(.vertical, 8)
 
         case .loaded(let rewrites, _):
-            VStack(spacing: 6) {
-                ForEach(Array(rewrites.all.enumerated()), id: \.offset) { index, item in
-                    VersionCard(number: index + 1, style: item.style, highlighted: index == 0) {
-                        Text(item.text)
-                            .font(.system(size: Theme.body))
-                            .lineSpacing(2)
-                            .textSelection(.enabled)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    } actions: {
-                        Button { model.onCopy(item.style) } label: {
-                            Label("Copy", systemImage: "doc.on.doc").labelStyle(CompactLabelStyle())
-                        }
-                        .buttonStyle(.popup)
-                        Button("Replace") { model.onReplace(item.style) }
-                            .buttonStyle(PopupButtonStyle(prominent: index == 0))
+            ForEach(Array(rewrites.all.enumerated()), id: \.offset) { index, item in
+                VersionCard(number: index + 1, style: item.style, highlighted: index == 0,
+                            delta: model.original.isEmpty ? nil : WordDelta.label(original: model.original, rewrite: item.text),
+                            hasActions: true) {
+                    Text(item.text)
+                        .font(.system(size: Theme.cardText))
+                        .lineSpacing(Theme.cardLineSpacing)
+                        .textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                } actions: {
+                    Button { model.onCopy(item.style) } label: {
+                        Label("Copy", systemImage: "doc.on.doc").labelStyle(CompactLabelStyle())
                     }
+                    .buttonStyle(.popup)
+                    Button { model.onReplace(item.style) } label: {
+                        HStack(spacing: 7) {
+                            Text("Replace")
+                            KeyCap(label: index == 0 ? "↩" : "\(index + 1)", fill: Theme.onAccentKey, ink: .white, compact: true)
+                        }
+                    }
+                    .buttonStyle(.popupProminent)
+                    .help(index == 0 ? "Replace (↩ or 1)" : "Replace (\(index + 1))")
                 }
             }
-            .padding(Theme.pad - 4)
-            .padding(.top, 2)
-            Divider().opacity(0.6)
-            HStack(spacing: 5) {
-                KeyCap(label: "↩")
-                Text("Replace with Polished")
-                KeyCap(label: "1").padding(.leading, 8)
-                KeyCap(label: "2")
-                KeyCap(label: "3")
-                Text("Replace with that one")
-                Spacer(minLength: 4)
-                KeyCap(label: "esc")
-                Text("Close")
+            HintPill {
+                KeyCap(label: "1", fill: Theme.hintKey, ink: .white)
+                KeyCap(label: "2", fill: Theme.hintKey, ink: .white)
+                KeyCap(label: "3", fill: Theme.hintKey, ink: .white)
+                Text("replace")
+                KeyCap(label: "↩", fill: Theme.hintKey, ink: .white).padding(.leading, 6)
+                Text("Polished")
+                KeyCap(label: "esc", fill: Theme.hintKey, ink: .white).padding(.leading, 6)
+                Text("close")
             }
-            .font(.system(size: Theme.caption))
-            .foregroundStyle(Theme.text2)
-            .lineLimit(1)
-            .padding(.horizontal, Theme.pad)
-            .padding(.vertical, 8)
 
         case .failed(let problem):
             ProblemView(problem: problem, model: model)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .glassCard(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
         }
+    }
+}
+
+private struct CloseButton: View {
+    let action: () -> Void
+    @State private var hovering = false
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "xmark").font(.system(size: Theme.closeIcon, weight: .semibold)).foregroundStyle(Theme.text2)
+                .frame(width: Theme.closeSize, height: Theme.closeSize)
+                .background(Circle().fill(hovering ? Theme.removeHover : .clear))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .help("Close (esc)")
+        .onHover { hovering = $0 }
+    }
+}
+
+/// The dark keyboard-hint pill centred under the cards.
+private struct HintPill<Content: View>: View {
+    @ViewBuilder var content: Content
+    var body: some View {
+        HStack(spacing: 6) { content }
+            .font(.system(size: Theme.hint))
+            .foregroundStyle(Theme.hintText)
+            .lineLimit(1)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .glassHint(Capsule())
+            .frame(maxWidth: .infinity)
     }
 }
 
 private struct CompactLabelStyle: LabelStyle {
     func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: 4) {
-            configuration.icon.font(.system(size: 10))
+        HStack(spacing: 6) {
+            configuration.icon.font(.system(size: Theme.small))
             configuration.title
         }
     }
@@ -147,10 +171,10 @@ private struct OriginalStrip: View {
             .foregroundStyle(Theme.text2)
             .lineLimit(1)
             .truncationMode(.tail)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 7)
+            .padding(.horizontal, 14)
+            .frame(height: Theme.headerHeight)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.kbd, in: RoundedRectangle(cornerRadius: Theme.cardRadius))
+            .glassCard(Capsule())
     }
 }
 
@@ -158,8 +182,11 @@ private struct VersionCard<Body: View, Actions: View>: View {
     let number: Int
     let style: RewriteStyle
     let highlighted: Bool
+    let delta: String?
+    let hasActions: Bool
     @ViewBuilder var content: Body
     @ViewBuilder var actions: Actions
+    @State private var hovering = false
 
     private var subtitle: String {
         switch style {
@@ -169,26 +196,39 @@ private struct VersionCard<Body: View, Actions: View>: View {
         }
     }
 
+    /// Copy / Replace show on the default card, and on the others while the pointer is over them.
+    private var showsActions: Bool { hasActions && (highlighted || hovering) }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            HStack(spacing: 7) {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 8) {
                 NumberBadge(number: number, highlighted: highlighted)
-                Text(style.title).font(.system(size: Theme.body, weight: .semibold))
-                Text(subtitle).font(.system(size: Theme.caption)).foregroundStyle(Theme.text3)
+                Text(style.title).font(.system(size: Theme.cardTitle, weight: .semibold))
+                Text(subtitle).font(.system(size: Theme.hint)).foregroundStyle(Theme.text3)
                 Spacer(minLength: 4)
-                actions
+                if let delta {
+                    Text(delta)
+                        .font(.system(size: Theme.caption, weight: .medium))
+                        .foregroundStyle(Theme.text2)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 2)
+                        .background(Theme.chip, in: Capsule())
+                }
             }
-            .frame(minHeight: 22)
+            .padding(.bottom, 7)
             content
+            if showsActions {
+                HStack(spacing: 6) {
+                    Spacer()
+                    actions
+                }
+                .padding(.top, 11)
+            }
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 8)
-        .background(highlighted ? Theme.selectedFill : Theme.card, in: RoundedRectangle(cornerRadius: Theme.cardRadius))
-        .overlay(
-            RoundedRectangle(cornerRadius: Theme.cardRadius)
-                .strokeBorder(highlighted ? Theme.accent.opacity(0.55) : Theme.separator.opacity(0.5),
-                              lineWidth: highlighted ? 1 : 0.5)
-        )
+        .padding(.horizontal, Theme.cardPadH)
+        .padding(.vertical, Theme.cardPadV)
+        .glassCard(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous), selected: highlighted)
+        .onHover { hovering = $0 }
     }
 }
 
@@ -197,16 +237,16 @@ private struct SkeletonLines: View {
     private let widths: [CGFloat] = [0.95, 0.87, 0.55, 0.42]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
+        VStack(alignment: .leading, spacing: 9) {
             ForEach(0..<count, id: \.self) { i in
                 GeometryReader { geo in
                     Capsule().fill(Theme.skeleton)
                         .frame(width: geo.size.width * (i == count - 1 ? widths[min(i, 3)] * 0.5 : widths[i % 2]))
                 }
-                .frame(height: 6)
+                .frame(height: 8)
             }
         }
-        .padding(.vertical, 3)
+        .padding(.vertical, 5)
     }
 }
 
@@ -227,9 +267,9 @@ private struct ProblemView: View {
                     nextSteps.padding(.top, 8)
                 }
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 14)
-            .padding(.bottom, 10)
+            .padding(.horizontal, Theme.cardPadH + 2)
+            .padding(.top, Theme.cardPadV + 4)
+            .padding(.bottom, 12)
 
             HStack(spacing: 8) {
                 if canRetry {
@@ -259,8 +299,8 @@ private struct ProblemView: View {
                     Button("Try again", action: model.onRetry).buttonStyle(.popupLargeProminent)
                 }
             }
-            .padding(.horizontal, Theme.pad + 4)
-            .padding(.bottom, 12)
+            .padding(.horizontal, Theme.cardPadH)
+            .padding(.bottom, Theme.cardPadV)
         }
     }
 
@@ -349,10 +389,10 @@ private struct ProblemView: View {
                     }
                     .buttonStyle(.popup)
                 }
-                .padding(.leading, 8)
+                .padding(.leading, 12)
                 .padding(.trailing, 4)
                 .padding(.vertical, 4)
-                .background(Theme.kbd, in: RoundedRectangle(cornerRadius: 6))
+                .background(Theme.kbd, in: RoundedRectangle(cornerRadius: Theme.commandRadius, style: .continuous))
             }
         case .timedOut:
             Text("Try again. If it keeps happening, check you're online.")

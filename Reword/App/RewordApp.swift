@@ -16,6 +16,7 @@ struct RewordApp: App {
             SettingsView(controller: controller, settings: controller.settings)
         }
         .windowResizability(.contentSize)
+        .windowStyle(.hiddenTitleBar)
 
         Window("Debug Rewrite", id: WindowID.debug) {
             DebugView(settings: controller.settings)

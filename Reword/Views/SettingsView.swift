@@ -3,15 +3,18 @@ import KeyboardShortcuts
 import RewordCore
 import SwiftUI
 
-/// Settings window: General, My Voice, AI (design D-92). Values live in SettingsStore.
+/// Settings window: General, My Voice, AI (design D-101 B "Float": a see-through window with a
+/// glass tab bar level with the traffic lights and glass groups). Values live in SettingsStore.
 struct SettingsView: View {
     @Bindable var controller: AppController
     @Bindable var settings: SettingsStore
+    @State private var titleBarHeight: CGFloat = 0
+    @Environment(\.behindWindowBlur) private var behindWindowBlur
 
     var body: some View {
         VStack(spacing: 0) {
             SettingsTabBar(selection: $controller.settingsTab)
-            Divider()
+                .padding(.top, Theme.tabBarTop)
             Group {
                 switch controller.settingsTab {
                 case .general: GeneralTab(controller: controller)
@@ -19,13 +22,22 @@ struct SettingsView: View {
                 case .ai: AITab(controller: controller, settings: settings)
                 }
             }
-            .padding(.horizontal, 14)
-            .padding(.top, 16)
-            .padding(.bottom, 14)
+            .padding(.horizontal, Theme.settingsPadH)
+            .padding(.top, Theme.settingsPadTop + 12)
+            .padding(.bottom, Theme.settingsPadBottom)
         }
         .frame(width: Theme.settingsWidth)
         .fixedSize(horizontal: false, vertical: true)
-        .background(Theme.window)
+        // Laid out under the title bar, then moved up into it, so the tab bar sits level with the traffic lights.
+        .padding(.top, -titleBarHeight)
+        .background {
+            ZStack {
+                if behindWindowBlur { BehindWindowBlur() }
+                Theme.windowWash
+            }
+            .ignoresSafeArea()
+        }
+        .background(TransparentTitleBarWindow(titleBarHeight: $titleBarHeight))
         .navigationTitle(controller.settingsTab.title)
         .onAppear { controller.refreshAccessibility() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
@@ -38,26 +50,51 @@ private struct SettingsTabBar: View {
     @Binding var selection: SettingsTab
 
     var body: some View {
+        GlassGroup { tabs }
+        .frame(maxWidth: .infinity)
+    }
+
+    private var tabs: some View {
         HStack(spacing: 2) {
             ForEach(SettingsTab.allCases) { tab in
-                let selected = tab == selection
-                Button { selection = tab } label: {
-                    VStack(spacing: 3) {
-                        Image(systemName: tab.systemImage).font(.system(size: 15)).frame(height: 18)
-                        Text(tab.title).font(.system(size: Theme.caption))
-                    }
-                    .foregroundStyle(selected ? Theme.accent : Theme.text2)
-                    .frame(width: 52, height: 32)
-                    .padding(.horizontal, 1)
-                    .padding(.vertical, 1)
-                    .background(selected ? Theme.kbd : Color.clear, in: RoundedRectangle(cornerRadius: 6))
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
+                TabButton(tab: tab, selected: tab == selection) { selection = tab }
             }
         }
-        .padding(.vertical, 6)
-        .frame(maxWidth: .infinity)
+        .padding(Theme.tabBarPad)
+        .glassGroup(Capsule(), tint: Theme.tabBarTint, fallbackFill: Theme.tabBarFallbackFill)
+    }
+
+    private struct TabButton: View {
+        let tab: SettingsTab
+        let selected: Bool
+        let action: () -> Void
+        @State private var hovering = false
+
+        var body: some View {
+            Button(action: action) {
+                HStack(spacing: 7) {
+                    Image(systemName: tab.systemImage).font(.system(size: Theme.tabIcon))
+                        .opacity(selected ? 1 : 0.75)
+                    Text(tab.title).font(.system(size: Theme.body, weight: selected ? .medium : .regular))
+                }
+                .foregroundStyle(selected ? Color.white : Theme.text)
+                .padding(.horizontal, Theme.tabPadH)
+                .frame(height: Theme.tabHeight)
+                .background {
+                    if selected {
+                        Capsule().fill(Theme.accent)
+                            .shadow(color: Theme.accent.opacity(Theme.accentShadowOpacity),
+                                    radius: Theme.accentShadowRadius, y: Theme.accentShadowY)
+                    } else if hovering {
+                        Capsule().fill(Theme.rowHover)
+                    }
+                }
+                .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .onHover { hovering = $0 }
+            .accessibilityAddTraits(selected ? .isSelected : [])
+        }
     }
 }
 
@@ -69,7 +106,7 @@ private struct GeneralTab: View {
     @State private var launchError: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: Theme.groupGap) {
             SettingsGroup(title: "Shortcut") {
                 SettingsRow(title: "Rewrite highlighted text",
                             help: "Works in any app. Highlight some text first, then press it.") {
@@ -81,6 +118,7 @@ private struct GeneralTab: View {
                 SettingsRow(title: "Open Reword when I log in") {
                     Toggle("", isOn: $launchAtLogin)
                         .toggleStyle(.switch)
+                        .tint(Theme.green)
                         .labelsHidden()
                         .onChange(of: launchAtLogin) { _, newValue in
                             do { try LaunchAtLogin.set(newValue); launchError = nil }
@@ -88,8 +126,8 @@ private struct GeneralTab: View {
                         }
                 }
                 if let launchError {
-                    Text(launchError).font(.system(size: Theme.small)).foregroundStyle(Theme.red)
-                        .padding(.horizontal, 9).padding(.bottom, 8)
+                    Text(launchError).font(.system(size: Theme.hint)).foregroundStyle(Theme.red)
+                        .padding(.horizontal, Theme.rowPadH).padding(.bottom, Theme.rowPadV)
                 }
             }
 
@@ -97,31 +135,34 @@ private struct GeneralTab: View {
                 if controller.accessibilityTrusted {
                     SettingsRow(title: "Accessibility",
                                 help: "Lets Reword copy your highlighted text and paste the new version back.") {
-                        HStack(spacing: 6) { StatusDot(color: Theme.green); Text("Allowed") }
+                        HStack(spacing: 7) { StatusDot(color: Theme.green, halo: true); Text("Allowed") }
                             .font(.system(size: Theme.body))
                     }
                 } else {
-                    HStack(alignment: .center, spacing: 10) {
+                    HStack(alignment: .center, spacing: 12) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Accessibility").font(.system(size: Theme.body))
                             (Text("Lets Reword copy your highlighted text and paste the new version back. Turn on ")
                              + Text("Reword").fontWeight(.semibold).foregroundColor(.primary)
                              + Text(" in the list that opens."))
-                                .font(.system(size: Theme.small))
+                                .font(.system(size: Theme.hint))
                                 .foregroundStyle(Theme.text2)
+                                .lineSpacing(1.5)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         Spacer(minLength: 4)
-                        HStack(spacing: 6) { StatusDot(color: Theme.red); Text("Not allowed") }
+                        HStack(spacing: 7) { StatusDot(color: Theme.red, halo: true); Text("Not allowed") }
                             .font(.system(size: Theme.body))
                             .fixedSize()
                         Button("Open System Settings…") {
                             Accessibility.requestIfNeeded()
                             Accessibility.openSystemSettings()
                         }
+                        .buttonStyle(.popupLargeProminent)
                         .fixedSize()
                     }
-                    .padding(9)
+                    .padding(.horizontal, Theme.rowPadH)
+                    .padding(.vertical, Theme.rowPadV)
                 }
             }
         }
@@ -136,36 +177,32 @@ private struct VoiceTab: View {
     private var filled: Int { settings.voice.usableSamples.count }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: Theme.groupGap) {
             SettingsGroup(title: "How I write",
                           footnote: "A few lines about your style. Sent with every rewrite so it sounds like you.") {
                 PlaceholderEditor(text: $settings.styleNote,
                                   placeholder: "e.g. UK English, casual, short sentences. I say \"cheers\" not \"thanks\". No emojis.",
-                                  height: 64)
-                    .padding(8)
+                                  height: 70)
+                    .padding(12)
             }
 
             SettingsGroup(title: "Samples of my writing", detail: "\(filled) of \(PromptBuilder.maxSamples)",
                           footnote: "Two or three real messages work best. Mix chat and email if you can. Only kept on this Mac and sent to \(settings.provider.displayName) with each rewrite.") {
                 ForEach(0..<PromptBuilder.maxSamples, id: \.self) { i in
-                    if i > 0 { Divider() }
-                    HStack(alignment: .top, spacing: 8) {
+                    if i > 0 { GroupDivider() }
+                    HStack(alignment: .top, spacing: 12) {
                         Text("\(i + 1)").font(.system(size: Theme.small)).foregroundStyle(Theme.text2)
-                            .frame(width: 10).padding(.top, 6)
+                            .frame(width: 20).padding(.top, 10)
                         PlaceholderEditor(text: $settings.samples[i],
                                           placeholder: "Paste a message or email you've actually sent…",
-                                          height: 66)
-                        Button { settings.samples[i] = "" } label: {
-                            Image(systemName: "xmark").font(.system(size: 9, weight: .semibold)).foregroundStyle(Theme.text2)
-                                .frame(width: 14, height: 14)
-                        }
-                        .buttonStyle(.plain)
-                        .help("Remove this sample")
-                        .opacity(settings.samples[i].isEmpty ? 0 : 1)
-                        .disabled(settings.samples[i].isEmpty)
-                        .padding(.top, 5)
+                                          height: 70)
+                        RemoveButton { settings.samples[i] = "" }
+                            .opacity(settings.samples[i].isEmpty ? 0 : 1)
+                            .disabled(settings.samples[i].isEmpty)
+                            .padding(.top, 6)
                     }
-                    .padding(8)
+                    .padding(.horizontal, Theme.rowPadH)
+                    .padding(.vertical, 12)
                 }
             }
         }
@@ -183,20 +220,38 @@ private struct PlaceholderEditor: View {
             TextEditor(text: $text)
                 .font(.system(size: Theme.body))
                 .scrollContentBackground(.hidden)
-                .padding(.horizontal, 3)
-                .padding(.vertical, 5)
+                .lineSpacing(3)
+                .padding(.horizontal, 7)
+                .padding(.vertical, 7)
             if text.isEmpty {
                 Text(placeholder)
                     .font(.system(size: Theme.body))
                     .foregroundStyle(Theme.text3)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 5)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
                     .allowsHitTesting(false)
             }
         }
         .frame(height: height)
-        .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 5))
-        .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Theme.separator, lineWidth: 0.5))
+        .background(Theme.fieldFill, in: RoundedRectangle(cornerRadius: Theme.fieldRadius, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Theme.fieldRadius, style: .continuous).strokeBorder(Theme.fieldEdge, lineWidth: 0.5))
+    }
+}
+
+/// The round × that clears a writing sample.
+private struct RemoveButton: View {
+    let action: () -> Void
+    @State private var hovering = false
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "xmark").font(.system(size: Theme.closeIcon, weight: .semibold)).foregroundStyle(Theme.text3)
+                .frame(width: Theme.removeSize, height: Theme.removeSize)
+                .background(Circle().fill(hovering ? Theme.removeHover : .clear))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .help("Remove this sample")
+        .onHover { hovering = $0 }
     }
 }
 
@@ -212,19 +267,12 @@ private struct AITab: View {
     private var provider: Provider { settings.provider }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: Theme.groupGap) {
             SettingsGroup(title: "AI") {
                 SettingsRow(title: "Rewrite with", help: "Uses the plan you already pay for, through its app on this Mac. No API key.") {
-                    Picker("", selection: $settings.provider) {
-                        ForEach(Provider.allCases) { Text($0.displayName).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .fixedSize()
+                    ProviderSwitch(selection: $settings.provider)
                 }
-            }
-
-            SettingsGroup(title: "Model") {
+                GroupDivider()
                 SettingsRow(title: "Model", help: modelHelp) {
                     Picker("", selection: $settings.activeModel) {
                         ForEach(provider.models, id: \.id) { Text($0.label).tag($0.id) }
@@ -238,44 +286,53 @@ private struct AITab: View {
             }
 
             SettingsGroup(title: provider.toolName, footnote: toolFootnote) {
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: 10) {
                     VStack(alignment: .leading, spacing: 2) {
                         (Text("Location of the ") + Text(provider.command).font(.system(size: Theme.body, design: .monospaced)) + Text(" command"))
                             .font(.system(size: Theme.body))
                         Text(settings.activePath.isEmpty
                              ? "Found automatically. Only change this if you installed it somewhere unusual."
                              : "Set by you. Use Find again to go back to finding it automatically.")
-                            .font(.system(size: Theme.small)).foregroundStyle(Theme.text2)
+                            .font(.system(size: Theme.hint)).foregroundStyle(Theme.text2)
                     }
-                    HStack(spacing: 6) {
+                    HStack(spacing: 8) {
                         TextField("", text: $settings.activePath, prompt: Text(foundPath ?? "Not found"))
-                            .font(.system(size: Theme.body, design: .monospaced))
-                            .textFieldStyle(.roundedBorder)
+                            .font(.system(size: Theme.mono, design: .monospaced))
+                            .textFieldStyle(.plain)
+                            .padding(.horizontal, 12)
+                            .frame(height: Theme.fieldHeight)
+                            .background(Theme.fieldFill, in: RoundedRectangle(cornerRadius: Theme.fieldRadius, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: Theme.fieldRadius, style: .continuous)
+                                .strokeBorder(Theme.fieldEdge, lineWidth: 0.5))
                             .onSubmit { recheck() }
-                        Button("Choose…", action: choose)
+                        Button("Choose…", action: choose).buttonStyle(.popupLarge)
                         Button("Find again") {
                             settings.activePath = ""
                             recheck()
                         }
+                        .buttonStyle(.popupLarge)
                     }
                 }
-                .padding(9)
+                .padding(.horizontal, Theme.rowPadH)
+                .padding(.vertical, Theme.rowPadV)
 
-                Divider()
+                GroupDivider()
 
-                HStack(spacing: 6) {
+                HStack(spacing: 8) {
                     if checking {
-                        ProgressView().controlSize(.small).scaleEffect(0.7).frame(width: 7, height: 7)
+                        ProgressView().controlSize(.small).scaleEffect(0.7).frame(width: Theme.statusDot, height: Theme.statusDot)
                         Text("Checking…")
                     } else {
-                        StatusDot(color: health.color)
-                        Text(health.text)
+                        StatusDot(color: health.color, halo: true)
+                        Text(health.text).fixedSize(horizontal: false, vertical: true)
                     }
-                    Spacer()
-                    Button("Check now") { recheck() }.disabled(checking)
+                    Spacer(minLength: 8)
+                    Button("Check now") { recheck() }.buttonStyle(.popupLarge).disabled(checking)
                 }
                 .font(.system(size: Theme.body))
-                .padding(9)
+                .padding(.horizontal, Theme.rowPadH)
+                .padding(.vertical, Theme.rowPadV)
+                .frame(minHeight: Theme.rowMinHeight)
             }
         }
         .onAppear { if controller.health(for: provider) == nil { recheck() } }
@@ -345,5 +402,38 @@ private struct AITab: View {
             settings.activePath = abbreviate(url.path)
             recheck()
         }
+    }
+}
+
+/// Claude / ChatGPT as a white pill with the chosen one in blue (design D-101 B).
+private struct ProviderSwitch: View {
+    @Binding var selection: Provider
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(Provider.allCases) { provider in
+                let selected = provider == selection
+                Button { selection = provider } label: {
+                    Text(provider.displayName)
+                        .font(.system(size: Theme.body, weight: .medium))
+                        .foregroundStyle(selected ? Color.white : Theme.text)
+                        .padding(.horizontal, Theme.segmentPadH)
+                        .frame(height: Theme.segmentHeight)
+                        .background {
+                            if selected {
+                                Capsule().fill(Theme.accent)
+                                    .shadow(color: Theme.accent.opacity(Theme.accentShadowOpacity),
+                                            radius: Theme.accentShadowRadius, y: Theme.accentShadowY)
+                            }
+                        }
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+        .padding(Theme.segmentInset)
+        .controlPill(Capsule())
+        .fixedSize()
     }
 }
