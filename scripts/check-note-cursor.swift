@@ -1,6 +1,7 @@
 // Checks the note field's "Change" / "Edit note" refill: the field opens filled in and should put the cursor at
-// the end rather than select the whole note. Uses the same trick as PopupView.NoteField (focus on appear, then
-// NSApp.sendAction(moveToEndOfDocument:) to nil on the next run loop turn) in a panel set up like PopupPanel.
+// the end rather than select the whole note, also when the keyboard is put back in the field later (Return / 1–3 /
+// "/" while the field is open but unfocused). Uses a copy of PopupView's CursorToEnd (works on the field's own
+// editor, found through its window, not the key window) in a panel set up like PopupPanel.
 // Usage: DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift scripts/check-note-cursor.swift
 // Prints PASS/FAIL lines and exits non-zero on any failure.
 import AppKit
@@ -9,6 +10,7 @@ import SwiftUI
 @MainActor final class Model: ObservableObject {
     @Published var text = "make it warmer"
     @Published var open = false
+    @Published var focusRequest = 0
 }
 
 struct Field: View {
@@ -20,17 +22,61 @@ struct Field: View {
                 TextField("Note", text: $model.text)
                     .lineLimit(1)
                     .focused($focused)
-                    .onAppear {
-                        focused = true
-                        DispatchQueue.main.async {
-                            NSApp.sendAction(#selector(NSResponder.moveToEndOfDocument(_:)), to: nil, from: nil)
-                        }
-                    }
+                    .background(CursorToEnd(trigger: model.focusRequest))
+                    .onAppear { focused = true }
+                    .onChange(of: model.focusRequest) { focused = true }
             }
             Text("versions here")
         }
         .padding()
         .frame(width: 300)
+    }
+}
+
+// Copy of PopupView.CursorToEnd (Theme.cursorToEndTries = 20, cursorToEndInterval = 0.025).
+struct CursorToEnd: NSViewRepresentable {
+    var trigger = 0
+
+    func makeNSView(context: Context) -> Probe {
+        let probe = Probe()
+        probe.trigger = trigger
+        return probe
+    }
+
+    func updateNSView(_ probe: Probe, context: Context) {
+        guard probe.trigger != trigger else { return }
+        probe.trigger = trigger
+        DispatchQueue.main.async { probe.moveWhenFocused(triesLeft: 20) }
+    }
+
+    final class Probe: NSView {
+        var trigger = 0
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard window != nil else { return }
+            moveWhenFocused(triesLeft: 20)
+        }
+
+        /// Keeps going until the cursor has stayed at the end for three turns in a row: AppKit may select it all
+        /// a moment after focus, later still when the Mac is busy.
+        func moveWhenFocused(triesLeft: Int, settled: Int = 0) {
+            var settled = settled
+            if let editor = window?.firstResponder as? NSTextView {
+                let end = NSRange(location: (editor.string as NSString).length, length: 0)
+                if editor.selectedRange() == end {
+                    settled += 1
+                    if settled >= 3 { return }
+                } else {
+                    settled = 0
+                    editor.setSelectedRange(end)
+                }
+            }
+            guard triesLeft > 0, window != nil else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.025) { [weak self] in
+                self?.moveWhenFocused(triesLeft: triesLeft - 1, settled: settled)
+            }
+        }
     }
 }
 
@@ -77,5 +123,21 @@ MainActor.assumeIsolated {
     print("INFO text \"\(editor.string)\", selection \(range)")
     check(range.length == 0 && range.location == length,
           "Change refill: cursor at the end, nothing selected (got location \(range.location), length \(range.length) of \(length))")
+
+    // The field loses the keyboard (a click elsewhere), then gets it back: still no select-all.
+    panel.makeFirstResponder(nil)
+    spin()
+    check(!(panel.firstResponder is NSTextView), "field lost the keyboard")
+    model.text = "make it warmer, and mention the deadline"
+    model.focusRequest += 1
+    spin()
+    if let again = panel.firstResponder as? NSTextView {
+        let r = again.selectedRange()
+        let n = (again.string as NSString).length
+        check(r.length == 0 && r.location == n,
+              "keyboard put back: cursor at the end, draft not selected (got location \(r.location), length \(r.length) of \(n))")
+    } else {
+        check(false, "keyboard put back in the field (firstResponder: \(String(describing: panel.firstResponder)))")
+    }
     exit(failures == 0 ? 0 : 1)
 }

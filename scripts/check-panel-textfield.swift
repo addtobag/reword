@@ -37,9 +37,56 @@ final class Panel: NSPanel {
     var isEditingText: Bool { firstResponder is NSText }
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
+    // Same as PopupPanel.sendEvent / perform(_:).
     override func sendEvent(_ event: NSEvent) {
+        if event.type == .keyDown, isEditingText, let command = PopupKey.editCommand(for: event), perform(command) { return }
         if event.type == .keyDown, onKey(event) { return }
         super.sendEvent(event)
+    }
+
+    /// ⌘X / ⌘C / ⌘V / ⌘A / ⌘Z / ⇧⌘Z in the note field. Normally the Edit menu does these, but Reword never becomes
+    /// the active app, so its menu can't be relied on; send them straight to the field's editor instead.
+    private func perform(_ command: PopupKey.EditCommand) -> Bool {
+        guard let responder = firstResponder else { return false }
+        switch command {
+        case .action(let selector):
+            return responder.tryToPerform(selector, with: self)
+        case .undo:
+            guard let undo = responder.undoManager, undo.canUndo else { return true }
+            undo.undo()
+            // Undo changes the editor's text without telling the field, so SwiftUI's copy would go stale.
+            (responder as? NSTextView)?.didChangeText()
+            return true
+        case .redo:
+            guard let undo = responder.undoManager, undo.canRedo else { return true }
+            undo.redo()
+            (responder as? NSTextView)?.didChangeText()
+            return true
+        }
+    }
+}
+
+// Same as PopupKey.EditCommand / editCommand(for:).
+enum PopupKey {
+    enum EditCommand: Equatable {
+        case action(Selector)
+        case undo, redo
+    }
+
+    /// The standard text editing shortcuts.
+    static func editCommand(for event: NSEvent) -> EditCommand? {
+        let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
+        guard flags == .command || flags == [.command, .shift] else { return nil }
+        let shift = flags.contains(.shift)
+        switch (event.charactersIgnoringModifiers?.lowercased(), shift) {
+        case ("x", false): return .action(#selector(NSText.cut(_:)))
+        case ("c", false): return .action(#selector(NSText.copy(_:)))
+        case ("v", false): return .action(#selector(NSText.paste(_:)))
+        case ("a", false): return .action(#selector(NSText.selectAll(_:)))
+        case ("z", false): return .undo
+        case ("z", true): return .redo
+        default: return nil
+        }
     }
 }
 
@@ -49,9 +96,9 @@ func check(_ ok: Bool, _ what: String) {
     if !ok { failures += 1 }
 }
 
-@MainActor func key(_ panel: NSWindow, _ chars: String, code: Int) {
+@MainActor func key(_ panel: NSWindow, _ chars: String, code: Int, flags: NSEvent.ModifierFlags = []) {
     for type in [NSEvent.EventType.keyDown, .keyUp] {
-        let e = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+        let e = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
                                  windowNumber: panel.windowNumber, context: nil, characters: chars,
                                  charactersIgnoringModifiers: chars, isARepeat: false, keyCode: UInt16(code))!
         panel.sendEvent(e)
@@ -118,6 +165,39 @@ MainActor.assumeIsolated {
     spin()
     check(popupKeys.isEmpty, "focused: popup saw none of 1, Return, Esc (got \(popupKeys))")
     check(model.exited, "Esc in the field reaches the field's onExitCommand (the popup uses it to close only the field)")
+
+    // ⌘A / ⌘C / ⌘V / ⌘Z / ⇧⌘Z with no main menu (Reword is never the active app, so its Edit menu can't be relied on).
+    // Uses the real clipboard, so save it first and put it back after.
+    let board = NSPasteboard.general
+    let saved = (board.pasteboardItems ?? []).map { item in
+        item.types.compactMap { type in item.data(forType: type).map { (type, $0) } }
+    }
+    model.text = "warm"
+    spin()
+    key(panel, "a", code: kVK_ANSI_A, flags: .command)
+    key(panel, "c", code: kVK_ANSI_C, flags: .command)
+    check(board.string(forType: .string) == "warm", "⌘A then ⌘C copies the note (clipboard: \(String(describing: board.string(forType: .string))))")
+    key(panel, "x", code: kVK_ANSI_X)
+    spin()
+    check(model.text == "x", "typing over the selection replaces it (got \"\(model.text)\")")
+    key(panel, "v", code: kVK_ANSI_V, flags: .command)
+    spin()
+    check(model.text == "xwarm", "⌘V pastes (got \"\(model.text)\")")
+    key(panel, "z", code: kVK_ANSI_Z, flags: .command)
+    spin()
+    check(model.text == "x", "⌘Z undoes the paste (got \"\(model.text)\")")
+    key(panel, "Z", code: kVK_ANSI_Z, flags: [.command, .shift])
+    spin()
+    check(model.text == "xwarm", "⇧⌘Z redoes it (got \"\(model.text)\")")
+    check(popupKeys.isEmpty, "none of these reached the popup (got \(popupKeys))")
+    board.clearContents()
+    board.writeObjects(saved.map { pairs in
+        let item = NSPasteboardItem()
+        for (type, data) in pairs { item.setData(data, forType: type) }
+        return item
+    })
+    model.text = "warm1"
+    spin()
 
     // Unfocus: keys go back to the popup.
     model.focusRequest = false

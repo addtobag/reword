@@ -53,6 +53,7 @@ enum Snapshotter {
             model.noteDraft = "make it warmer, and mention I'll send notes by 5"
         }
         await note("popup-note-7-failed") { model.noteRun = .failed(note: "make it warmer", .timedOut(.claude, seconds: 25)) }
+        await note("popup-note-7-failed-not-logged-in") { model.noteRun = .failed(note: "make it warmer", .notLoggedIn(.claude)) }
         model.resetNote()
 
         await popup("popup-error-claude-code-not-found", .failed(.notFound(.claude)))

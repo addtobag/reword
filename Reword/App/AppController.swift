@@ -294,6 +294,19 @@ final class AppController {
                 else { closePopup() }
                 return true
             }
+            // The note field is open but has lost the keyboard (a click elsewhere, Full Keyboard Access):
+            // never paste. Return sends the note if there is one; Return, 1–3 and / put the keyboard back in it.
+            if popup.noteFieldOpen {
+                if PopupKey.isReturn(event), PromptBuilder.instruction(popup.noteDraft) != nil {
+                    steer(popup.noteDraft)
+                    return true
+                }
+                if PopupKey.isReturn(event) || PopupKey.style(for: event) != nil || PopupKey.isSlash(event) {
+                    popup.openNoteField()
+                    return true
+                }
+                return false
+            }
             // The dimmed versions can't be used while a note run is going.
             guard popup.rewrites != nil, !popup.isNoteRunning else { return false }
             if PopupKey.isSlash(event) {

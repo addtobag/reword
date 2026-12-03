@@ -70,6 +70,8 @@ final class PopupModel {
     var noteDraft = ""
     /// Mirrors the field's keyboard focus, so the Polished card can drop its outline while typing.
     var noteFieldFocused = false
+    /// Bumped to put the keyboard back in the open note field.
+    var noteFocusRequest = 0
 
     var onCopy: (RewriteStyle) -> Void = { _ in }
     var onReplace: (RewriteStyle) -> Void = { _ in }
@@ -107,8 +109,13 @@ final class PopupModel {
     var canAddNote: Bool { plainRewrites != nil && !isNoteRunning }
 
     /// Opens the note field; "Change" and "Edit note" fill in the note already used.
+    /// If it's already open, it keeps what's typed and just gets the keyboard back.
     func openNoteField(prefill: String? = nil) {
         guard canAddNote else { return }
+        if noteFieldOpen {
+            noteFocusRequest += 1
+            return
+        }
         if let prefill { noteDraft = prefill }
         if case .failed = noteRun { noteRun = .idle }
         noteFieldOpen = true

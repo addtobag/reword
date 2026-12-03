@@ -62,7 +62,7 @@ struct PopupView: View {
                         AddNoteButton(active: model.noteFieldOpen) {
                             if model.noteFieldOpen { model.closeNoteField() } else { model.openNoteField() }
                         }
-                        .padding(.leading, 2)
+                        .padding(.leading, Theme.notePillLeading)
                     }
                 }
             case .failed:
@@ -212,7 +212,7 @@ private struct AddNoteButton: View {
     @State private var hovering = false
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 5) {
+            HStack(spacing: Theme.notePillGap) {
                 Image(systemName: "pencil").font(.system(size: Theme.noteIcon, weight: .semibold))
                     .foregroundStyle(active ? Theme.onAccentText : Theme.accent)
                 Text("Add a note").fontWeight(.medium)
@@ -252,7 +252,7 @@ private struct NoteField: View {
     private var hasText: Bool { !model.noteDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: Theme.noteFieldGap) {
             Image(systemName: "pencil").font(.system(size: Theme.noteIcon, weight: .semibold)).foregroundStyle(Theme.accent)
             TextField("Note", text: $model.noteDraft,
                       prompt: Text("What should change? e.g. make it warmer, mention the deadline"))
@@ -282,19 +282,68 @@ private struct NoteField: View {
         .frame(maxWidth: .infinity, minHeight: Theme.noteFieldHeight, maxHeight: Theme.noteFieldHeight)
         .focusEffectDisabled()   // the glass outline is the focus ring
         .glassCard(Capsule(), selected: model.noteFieldFocused)
-        .onAppear {
-            focused = true
-            // "Change" / "Edit note" fill the field in: put the cursor at the end instead of selecting it all.
-            DispatchQueue.main.async {
-                NSApp.sendAction(#selector(NSResponder.moveToEndOfDocument(_:)), to: nil, from: nil)
-            }
-        }
+        // "Change" / "Edit note" fill the field in: put the cursor at the end instead of selecting it all.
+        .background(CursorToEnd(trigger: model.noteFocusRequest))
+        .onAppear { focused = true }
+        .onChange(of: model.noteFocusRequest) { focused = true }
         .onChange(of: focused) { _, now in model.noteFieldFocused = now }
     }
 
     private func send() {
         guard hasText else { return }
         model.onSteer(model.noteDraft)
+    }
+}
+
+/// Once the note field has the keyboard, puts the cursor after the text (AppKit selects it all on focus).
+/// Runs when the field appears and again whenever `trigger` changes (the keyboard put back in the field).
+/// Works on the field's own editor, found through this view's window, so the panel needn't be the app's
+/// key window (Reword never becomes the active app).
+private struct CursorToEnd: NSViewRepresentable {
+    var trigger = 0
+
+    func makeNSView(context: Context) -> Probe {
+        let probe = Probe()
+        probe.trigger = trigger
+        return probe
+    }
+
+    func updateNSView(_ probe: Probe, context: Context) {
+        guard probe.trigger != trigger else { return }
+        probe.trigger = trigger
+        // Let SwiftUI move the focus first, so the old editor isn't the one changed.
+        DispatchQueue.main.async { probe.moveWhenFocused(triesLeft: Theme.cursorToEndTries) }
+    }
+
+    final class Probe: NSView {
+        var trigger = 0
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard window != nil else { return }
+            moveWhenFocused(triesLeft: Theme.cursorToEndTries)
+        }
+
+        /// SwiftUI hands the field the keyboard a moment after it appears; wait for that.
+        /// Keeps going until the cursor has stayed at the end for three turns in a row: AppKit may select it all
+        /// a moment after focus, later still when the Mac is busy.
+        func moveWhenFocused(triesLeft: Int, settled: Int = 0) {
+            var settled = settled
+            if let editor = window?.firstResponder as? NSTextView {
+                let end = NSRange(location: (editor.string as NSString).length, length: 0)
+                if editor.selectedRange() == end {
+                    settled += 1
+                    if settled >= 3 { return }
+                } else {
+                    settled = 0
+                    editor.setSelectedRange(end)
+                }
+            }
+            guard triesLeft > 0, window != nil else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + Theme.cursorToEndInterval) { [weak self] in
+                self?.moveWhenFocused(triesLeft: triesLeft - 1, settled: settled)
+            }
+        }
     }
 }
 
@@ -306,7 +355,7 @@ private struct NoteStrip: View {
     var onRemove: () -> Void = {}
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: Theme.noteStripGap) {
             Image(systemName: "pencil").font(.system(size: Theme.noteIcon, weight: .semibold)).foregroundStyle(Theme.accent)
             Text("Your note").foregroundStyle(Theme.text2)
             Text(note.split(whereSeparator: \.isNewline).joined(separator: " "))
@@ -559,7 +608,7 @@ private struct ProblemView: View {
                     Text(title).font(.system(size: Theme.errorTitle, weight: .semibold))
                     Text(explanation).font(.system(size: Theme.errorBody)).foregroundStyle(Theme.text2).lineSpacing(1.5)
                         .fixedSize(horizontal: false, vertical: true)
-                    if note == nil { nextSteps.padding(.top, 8) }
+                    if note == nil || hasFix { nextSteps.padding(.top, 8) }
                 }
             }
             .padding(.horizontal, Theme.cardPadH + 2)
@@ -577,7 +626,12 @@ private struct ProblemView: View {
                 }
                 Spacer(minLength: 4)
                 if let note {
-                    Button("Edit note") { model.openNoteField(prefill: note) }.buttonStyle(.popupLarge)
+                    // A tool problem (not installed, not logged in) isn't fixed by changing the note.
+                    if hasFix {
+                        fixButton
+                    } else {
+                        Button("Edit note") { model.openNoteField(prefill: note) }.buttonStyle(.popupLarge)
+                    }
                     Button("Try again") { model.onSteer(note) }.buttonStyle(.popupLargeProminent)
                 } else {
                     buttons
@@ -590,6 +644,26 @@ private struct ProblemView: View {
 
     @ViewBuilder private var buttons: some View {
         Button("Close", action: model.onClose).buttonStyle(.popupLarge)
+        if hasFix {
+            fixButton
+        } else if case .needsAccessibility = problem {
+            Button("Open System Settings…", action: model.onOpenAccessibilitySettings)
+                .buttonStyle(.popupLargeProminent)
+        }
+        if canRetry {
+            Button("Try again", action: model.onRetry).buttonStyle(.popupLargeProminent)
+        }
+    }
+
+    /// Problems with the AI tool itself, which have their own fix.
+    private var hasFix: Bool {
+        switch problem {
+        case .notFound, .notLoggedIn, .usageLimit(.chatgpt): true
+        default: false
+        }
+    }
+
+    @ViewBuilder private var fixButton: some View {
         switch problem {
         case .notFound:
             Button("Set location…", action: model.onOpenAISettings).buttonStyle(.popupLargeTinted)
@@ -597,14 +671,8 @@ private struct ProblemView: View {
             Button("Settings…", action: model.onOpenAISettings).buttonStyle(.popupLarge)
         case .notLoggedIn:
             Button("Open Terminal", action: model.onOpenTerminal).buttonStyle(.popupLarge)
-        case .needsAccessibility:
-            Button("Open System Settings…", action: model.onOpenAccessibilitySettings)
-                .buttonStyle(.popupLargeProminent)
         default:
             EmptyView()
-        }
-        if canRetry {
-            Button("Try again", action: model.onRetry).buttonStyle(.popupLargeProminent)
         }
     }
 
