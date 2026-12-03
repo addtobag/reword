@@ -87,7 +87,7 @@ Only your settings are saved, on your Mac. Your text goes to Claude or ChatGPT t
 stored by Reword. Reword runs `claude` with no tools, no MCP servers and no user or project settings, so
 your Claude Code hooks never see your text and your CLAUDE.md files don't change how it writes. It runs
 `codex` the same way: no tools or web search, no config.toml, no AGENTS.md, and no session or history
-saved. The ChatGPT side hasn't yet been tried against a real Codex install, so please open an issue if it misbehaves.
+saved.
 
 ## Troubleshooting
 
