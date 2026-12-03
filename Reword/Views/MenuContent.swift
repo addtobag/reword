@@ -77,6 +77,7 @@ struct MenuContent: View {
         case .notFound?: return ("\(tool) not found", Theme.orange)
         case .notLoggedIn?: return ("\(tool) not logged in", Theme.orange)
         case .unknown?: return ("Couldn't check \(tool)", Theme.orange)
+        case .readyWithAPIKey?: return ("Ready · \(controller.modelDisplayName) · billed to API key", Theme.orange)
         case .ready?, nil: return ("Ready · \(controller.modelDisplayName)", Theme.green)
         }
     }

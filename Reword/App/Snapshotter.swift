@@ -49,6 +49,10 @@ enum Snapshotter {
         controller.settings.provider = .chatgpt
         await controller.refreshHealth()
         await render(menu(controller), name: "menu-bar-menu-chatgpt", folder: folder)
+        let apiKey = ProviderHealth.readyWithAPIKey(path: "/opt/homebrew/bin/codex", version: "0.173.0")
+        controller.previewHealth(apiKey, for: .chatgpt)
+        await render(menu(controller), name: "menu-bar-menu-chatgpt-api-key", folder: folder)
+        controller.previewHealth(nil, for: .chatgpt)
         controller.settings.provider = .claude
         controller.previewAccessibility(false)
         await render(menu(controller), name: "menu-bar-menu-accessibility-missing", folder: folder)
@@ -85,6 +89,10 @@ enum Snapshotter {
         await controller.refreshHealth(store)
         await renderWindow(SettingsView(controller: controller, settings: store), title: "AI",
                            name: "settings-ai-chatgpt", folder: folder)
+        controller.previewHealth(apiKey, for: .chatgpt)
+        await renderWindow(SettingsView(controller: controller, settings: store), title: "AI",
+                           name: "settings-ai-chatgpt-api-key", folder: folder)
+        controller.previewHealth(nil, for: .chatgpt)
 
         defaults.removePersistentDomain(forName: suite)
         controller.previewAccessibility(nil)

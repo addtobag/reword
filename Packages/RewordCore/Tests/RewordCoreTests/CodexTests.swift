@@ -17,7 +17,7 @@ final class CodexArgumentsTests: XCTestCase {
         let configs = args.indices.filter { args[$0] == "-c" }.map { args[$0 + 1] }
         XCTAssertEqual(Set(configs), [
             #"model_reasoning_effort="low""#, "project_root_markers=[]", "project_doc_max_bytes=0",
-            #"web_search="disabled""#, "features.shell_tool=false", "features.view_image=false",
+            #"web_search="disabled""#, "features.shell_tool=false", "features.view_image_tool=false",
             #"history.persistence="none""#,
         ])
         XCTAssertFalse(args.contains { $0.contains("CODEX_HOME") })
@@ -170,9 +170,9 @@ final class CodexParseTests: XCTestCase {
     }
 
     func testLoginStatusParsing() {
-        XCTAssertEqual(CodexCLI.parseLoginStatus(stdout: "", stderr: "Logged in using ChatGPT\n", exitCode: 0), true)
-        XCTAssertEqual(CodexCLI.parseLoginStatus(stdout: "", stderr: "API key configured - sk-proj-***ABCD\n", exitCode: 0), true)
-        XCTAssertEqual(CodexCLI.parseLoginStatus(stdout: "", stderr: "Not logged in\n", exitCode: 1), false)
+        XCTAssertEqual(CodexCLI.parseLoginStatus(stdout: "", stderr: "Logged in using ChatGPT\n", exitCode: 0), .chatGPT)
+        XCTAssertEqual(CodexCLI.parseLoginStatus(stdout: "", stderr: "API key configured - sk-proj-***ABCD\n", exitCode: 0), .apiKey)
+        XCTAssertEqual(CodexCLI.parseLoginStatus(stdout: "", stderr: "Not logged in\n", exitCode: 1), .notLoggedIn)
         XCTAssertNil(CodexCLI.parseLoginStatus(stdout: "", stderr: "Error: unknown subcommand", exitCode: 2))
     }
 
@@ -207,6 +207,14 @@ final class CodexHealthTests: XCTestCase {
                                   status: ProcessResult(stdout: "", stderr: "Logged in using ChatGPT\n", exitCode: 0))
         let health = await ProviderHealth.check(.chatgpt, locator: locator, runner: runner)
         XCTAssertEqual(health, .ready(path: "/opt/homebrew/bin/codex", version: "0.173.0"))
+    }
+
+    func testAPIKeyIsReadyButFlagged() async {
+        let runner = StatusRunner(version: "codex-cli 0.173.0\n",
+                                  status: ProcessResult(stdout: "", stderr: "API key configured - sk-proj-***ABCD\n", exitCode: 0))
+        let health = await ProviderHealth.check(.chatgpt, locator: locator, runner: runner)
+        XCTAssertEqual(health, .readyWithAPIKey(path: "/opt/homebrew/bin/codex", version: "0.173.0"))
+        XCTAssertTrue(health.isReady, "an API key still works; it's a warning, not a block")
     }
 
     func testNotLoggedIn() async {

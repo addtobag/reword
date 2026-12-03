@@ -206,6 +206,8 @@ private struct AITab: View {
     let controller: AppController
     @Bindable var settings: SettingsStore
     @State private var checking = false
+    /// Only the latest "Check now" stops the spinner.
+    @State private var checkNumber = 0
 
     private var provider: Provider { settings.provider }
 
@@ -309,6 +311,8 @@ private struct AITab: View {
         switch controller.health(for: provider) {
         case .ready(_, let version)?:
             return ("Found and logged in" + (version.map { " · version \($0)" } ?? ""), Theme.green)
+        case .readyWithAPIKey?:
+            return ("Signed in with an API key: rewrites are billed to it. Run codex login to use ChatGPT.", Theme.orange)
         case .notLoggedIn?:
             return ("Found, but not logged in. Run \(provider.loginCommand) in Terminal to sign in.", Theme.orange)
         case .notFound?:
@@ -322,9 +326,11 @@ private struct AITab: View {
 
     private func recheck() {
         checking = true
+        checkNumber += 1
+        let number = checkNumber
         Task {
             await controller.refreshHealth(settings)
-            checking = false
+            if number == checkNumber { checking = false }
         }
     }
 

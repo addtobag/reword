@@ -44,6 +44,8 @@ final class AppController {
     private(set) var accessibilityTrusted = Accessibility.isTrusted
     /// The last health check for each provider.
     private var healthByProvider: [Provider: ProviderHealth] = [:]
+    /// Bumped by each check, so only the latest one for a provider is kept if they finish out of order.
+    @ObservationIgnored private var healthCheckCount: [Provider: Int] = [:]
     var settingsTab: SettingsTab = .general
 
     /// Set by a SwiftUI view that's always alive (the menu bar label), so AppKit code can open windows.
@@ -90,13 +92,16 @@ final class AppController {
         let store = store ?? settings
         let provider = store.provider
         let path = store.path(for: provider)
+        let ticket = (healthCheckCount[provider] ?? 0) + 1
+        healthCheckCount[provider] = ticket
         let result = await ProviderHealth.check(provider, override: path.isEmpty ? nil : path)
+        guard healthCheckCount[provider] == ticket else { return }
         healthByProvider[provider] = result
     }
 
     /// The last check for this provider; nil if it hasn't been checked yet.
     func health(for provider: Provider) -> ProviderHealth? {
-        healthByProvider[provider]
+        previewHealthOverride[provider] ?? healthByProvider[provider]
     }
 
     var modelDisplayName: String {
@@ -263,6 +268,13 @@ final class AppController {
 
     /// For `--snapshot` only: pretend the permission is or isn't granted (nil = use the real check).
     @ObservationIgnored private var previewAccessibilityOverride: Bool?
+
+    /// For `--snapshot` only: show a health state Reword can't reach on this Mac (e.g. Codex signed in with an API key).
+    private var previewHealthOverride: [Provider: ProviderHealth] = [:]
+
+    func previewHealth(_ health: ProviderHealth?, for provider: Provider) {
+        previewHealthOverride[provider] = health
+    }
 
     func previewAccessibility(_ trusted: Bool?) {
         previewAccessibilityOverride = trusted

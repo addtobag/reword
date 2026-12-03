@@ -21,7 +21,7 @@ public enum CodexCLI {
         "-c", "project_doc_max_bytes=0",        // load no AGENTS.md, so nothing changes the voice
         "-c", #"web_search="disabled""#,
         "-c", "features.shell_tool=false",      // no tools: it only needs to write the reply
-        "-c", "features.view_image=false",
+        "-c", "features.view_image_tool=false",
         "-c", #"history.persistence="none""#,   // keep the owner's text out of ~/.codex/history.jsonl
     ]
 
@@ -107,12 +107,21 @@ public enum CodexCLI {
 
     // MARK: - Health
 
+    enum LoginStatus: Equatable {
+        case chatGPT
+        /// Works, but rewrites are billed to the API key rather than the ChatGPT plan.
+        case apiKey
+        case notLoggedIn
+    }
+
     /// Reads `codex login status`, which prints to stderr: "Logged in using ChatGPT" or
     /// "API key configured - …" (exit 0), or "Not logged in" (exit 1). Nil if it says something else.
-    static func parseLoginStatus(stdout: String, stderr: String, exitCode: Int32) -> Bool? {
+    static func parseLoginStatus(stdout: String, stderr: String, exitCode: Int32) -> LoginStatus? {
         let text = (stderr + "\n" + stdout).lowercased()
-        if text.contains("not logged in") { return false }
-        if text.contains("logged in using") || text.contains("api key configured") { return exitCode == 0 }
+        if text.contains("not logged in") { return .notLoggedIn }
+        guard exitCode == 0 else { return text.contains("logged in using") || text.contains("api key configured") ? .notLoggedIn : nil }
+        if text.contains("api key configured") { return .apiKey }
+        if text.contains("logged in using") { return .chatGPT }
         return nil
     }
 }
