@@ -163,14 +163,17 @@ final class AppController {
     /// True while Reword is using the clipboard (grabbing the selection or pasting a version).
     @ObservationIgnored private var isBusy = false
 
-    private func startRewrite(_ text: String) {
+    /// Starts a rewrite of `text` (with the owner's steer, if any), stopping any run still going.
+    /// Only the latest run may update the popup.
+    private func startRewrite(_ text: String, instruction: String? = nil) {
         let rewriter = settings.makeRewriter()
         let started = Date()
+        popup.instruction = instruction
         popup.state = .loading(started: started)
         rewriteTask?.cancel()
         rewriteTask = Task { [weak self] in
             do {
-                let result = try await rewriter.rewrite(text)
+                let result = try await rewriter.rewrite(text, instruction: instruction)
                 guard !Task.isCancelled else { return }
                 self?.popup.state = .loaded(result, took: Date().timeIntervalSince(started))
             } catch {
@@ -179,6 +182,13 @@ final class AppController {
                 self?.popup.state = .failed(PopupModel.Problem(error))
             }
         }
+    }
+
+    /// Rewrites the grabbed text again with the owner's steer ("make it warmer"). Blank steers are ignored.
+    func steer(_ instruction: String) {
+        // Not while a grab or Replace is using the clipboard (the popup is closed then anyway).
+        guard !isBusy, !popup.original.isEmpty, let instruction = PromptBuilder.instruction(instruction) else { return }
+        startRewrite(popup.original, instruction: instruction)
     }
 
     func copy(_ style: RewriteStyle) {
@@ -210,8 +220,9 @@ final class AppController {
         popup.onClose = { [weak self] in self?.closePopup() }
         popup.onRetry = { [weak self] in
             guard let self, !popup.original.isEmpty else { return }
-            startRewrite(popup.original)
+            startRewrite(popup.original, instruction: popup.instruction)
         }
+        popup.onSteer = { [weak self] in self?.steer($0) }
         popup.onOpenAccessibilitySettings = { [weak self] in
             Accessibility.requestIfNeeded()
             Accessibility.openSystemSettings()
@@ -231,6 +242,7 @@ final class AppController {
     private func show(_ state: PopupModel.State, original: String) {
         popup.state = state
         popup.original = original
+        popup.instruction = nil
 
         let panel = self.panel ?? makePanel()
         self.panel = panel
@@ -245,8 +257,10 @@ final class AppController {
 
     private func makePanel() -> PopupPanel {
         let panel = PopupPanel(rootView: PopupView(model: popup))
-        panel.onKey = { [weak self] event in
+        panel.onKey = { [weak self, unowned panel] event in
             guard let self else { return false }
+            // While the owner is typing a steer, Return, 1–3 and Esc belong to the text field.
+            if panel.isEditingText { return false }
             if PopupKey.isEscape(event) { closePopup(); return true }
             guard popup.rewrites != nil else { return false }
             if PopupKey.isReturn(event) { replace(.polished); return true }
@@ -259,6 +273,9 @@ final class AppController {
     func closePopup() {
         rewriteTask?.cancel()
         rewriteTask = nil
+        // The owner's text is only kept while the popup is up.
+        popup.original = ""
+        popup.instruction = nil
         panel?.orderOut(nil)
         if let clickMonitor { NSEvent.removeMonitor(clickMonitor) }
         clickMonitor = nil

@@ -44,15 +44,27 @@ final class PopupModel {
     }
 
     var state: State = .loading(started: .now)
+    /// The grabbed text. Memory only, cleared when the popup closes.
     var original: String = ""
+    /// The owner's steer for the versions showing or being made; nil for a plain rewrite. Memory only, like `original`.
+    var instruction: String?
 
     var onCopy: (RewriteStyle) -> Void = { _ in }
     var onReplace: (RewriteStyle) -> Void = { _ in }
     var onClose: () -> Void = {}
+    /// Runs the last rewrite again, with the same instruction (if any).
     var onRetry: () -> Void = {}
+    /// Rewrites the original again with the owner's steer ("make it warmer"). Cancels a run still going.
+    /// Blank steers are ignored.
+    var onSteer: (String) -> Void = { _ in }
     var onOpenAccessibilitySettings: () -> Void = {}
     var onOpenTerminal: () -> Void = {}
     var onOpenAISettings: () -> Void = {}
+
+    var isLoading: Bool {
+        if case .loading = state { return true }
+        return false
+    }
 
     var rewrites: Rewrites? {
         if case .loaded(let r, _) = state { return r }

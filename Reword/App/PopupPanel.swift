@@ -4,7 +4,8 @@ import SwiftUI
 
 /// A floating panel that takes keystrokes without pulling the owner's app out of the front.
 final class PopupPanel: NSPanel {
-    /// Return = Polished, 1–3 = pick one, Esc = close. Return true if handled.
+    /// Return = Polished, 1–3 = pick one, Esc = close. Return true if handled. Should leave keys alone
+    /// while `isEditingText`.
     var onKey: (NSEvent) -> Bool = { _ in false }
 
     init<Content: View>(rootView: Content) {
@@ -44,6 +45,10 @@ final class PopupPanel: NSPanel {
 
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
+
+    /// True while a text field in the popup has the keyboard (AppKit gives it a field editor, an NSText).
+    /// Read straight from AppKit, so it can't lag behind SwiftUI's focus state.
+    var isEditingText: Bool { firstResponder is NSText }
 
     override func sendEvent(_ event: NSEvent) {
         if event.type == .keyDown, onKey(event) { return }

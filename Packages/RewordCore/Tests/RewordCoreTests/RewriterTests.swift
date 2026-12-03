@@ -33,6 +33,16 @@ final class RewriterTests: XCTestCase {
         XCTAssertEqual(seen.stdin, "<message>\nhiya\n</message>")
     }
 
+    func testRewriteSendsInstructionOnStdin() async throws {
+        let seen = Captured()
+        let runner = FakeRunner(result: .success(ProcessResult(stdout: okStdout, stderr: "", exitCode: 0))) { exe, _, stdin, _ in
+            seen.set(exe.path, stdin)
+        }
+        let rewriter = Rewriter(locator: locator(existing: ["/opt/homebrew/bin/claude"]), runner: runner)
+        _ = try await rewriter.rewrite("hiya", instruction: " make it warmer ")
+        XCTAssertEqual(seen.stdin, "<instruction>\nmake it warmer\n</instruction>\n\n<message>\nhiya\n</message>")
+    }
+
     func testEmptyInput() async {
         let rewriter = Rewriter(locator: locator(existing: []), runner: FakeRunner(result: .failure(ProcessTimedOut())))
         await assertThrows(.emptyInput) { try await rewriter.rewrite("  \n ") }
