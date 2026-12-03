@@ -38,15 +38,14 @@ No API key, no account, no tracking.
      Terminal and choose **Sign in with ChatGPT**. Then choose ChatGPT in Reword's Settings → AI.
 2. **[Download Reword.zip](https://github.com/addtobag/reword/releases/latest/download/Reword.zip)**, open it,
    and drag **Reword** into your **Applications** folder.
-3. **Open Reword.** The first time, macOS says it can't check the app. Click **Done**, then go to
-   **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
+3. **Open Reword.** macOS asks if you're sure you want to open an app downloaded from the internet.
+   Click **Open**.
 4. **Allow Accessibility.** Reword asks for this so it can copy your highlighted text and paste the new
    version. Click **Open System Settings** and turn on **Reword**. The menu shows "Ready" straight away.
 5. Highlight some text anywhere and press **⌃⌥R**.
 
-> **Why the warning?** Reword isn't signed with a paid Apple developer account, so macOS can't vouch for
-> it. The full source is here if you'd like to check it or build it yourself. If you prefer Terminal,
-> this does the same as **Open Anyway**: `xattr -dr com.apple.quarantine /Applications/Reword.app`
+Reword is signed with a Developer ID and notarised by Apple. The full source is here if you'd like to
+check it or build it yourself.
 
 ## Using it
 
@@ -97,8 +96,9 @@ saved.
 - **"Not logged in"**: run `claude` (or `codex login`, then Sign in with ChatGPT) in Terminal.
 - **"You've hit your ChatGPT usage limit"**: your plan's limit is used up for now. Wait for it to reset,
   or switch to Claude in Settings → AI.
-- **The shortcut stopped working after an update**: macOS may treat a new version as a new app. In
-  Privacy & Security → Accessibility, remove Reword with the − button and turn it on again.
+- **The shortcut stopped working after an update**: versions before 0.3 weren't signed with a Developer
+  ID, so macOS may treat the update as a new app. In Privacy & Security → Accessibility, remove Reword
+  with the − button and turn it on again. This only happens once.
 
 More screens are in [docs/screens](docs/screens).
 
@@ -128,8 +128,8 @@ scripts/snapshot.sh docs/screens                                       # renders
 
 ### Making a release
 
-Bump `MARKETING_VERSION` in `project.yml`, run `scripts/package.sh` (builds a universal
-`dist/Reword.zip`), then `gh release create v<version> dist/Reword.zip`. The download link always points
+Bump `MARKETING_VERSION` in `project.yml`, run `scripts/package.sh` (builds a universal app, signs it
+with the Developer ID, has Apple notarise it and makes `dist/Reword.zip`), then `gh release create v<version> dist/Reword.zip`. The download link always points
 at the latest release's `Reword.zip`.
 
 ### How it fits together
