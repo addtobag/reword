@@ -20,7 +20,7 @@ struct DebugView: View {
                     .disabled(running)
                 if running { ProgressView().controlSize(.small) }
                 Spacer()
-                Text("Model: \(settings.model)").foregroundStyle(.secondary)
+                Text("\(settings.provider.displayName) · \(settings.activeModel)").foregroundStyle(.secondary)
             }
             Text("Result").font(.headline)
             ScrollView {

@@ -49,7 +49,7 @@ struct MenuContent: View {
         .frame(width: Theme.menuWidth)
         .onAppear {
             controller.refreshAccessibility()
-            Task { await controller.refreshClaudeHealth() }
+            Task { await controller.refreshHealth() }
         }
     }
 
@@ -72,10 +72,12 @@ struct MenuContent: View {
 
     private var status: (text: String, color: Color) {
         if !controller.accessibilityTrusted { return ("Needs permission", Theme.orange) }
-        switch controller.claudeHealth {
-        case .notFound?: return ("Claude Code not found", Theme.orange)
-        case .notLoggedIn?: return ("Claude Code not logged in", Theme.orange)
-        case .unknown?: return ("Couldn't check Claude Code", Theme.orange)
+        let tool = controller.settings.provider.toolName
+        switch controller.health(for: controller.settings.provider) {
+        case .notFound?: return ("\(tool) not found", Theme.orange)
+        case .notLoggedIn?: return ("\(tool) not logged in", Theme.orange)
+        case .unknown?: return ("Couldn't check \(tool)", Theme.orange)
+        case .readyWithAPIKey?: return ("Ready · \(controller.modelDisplayName) · billed to API key", Theme.orange)
         case .ready?, nil: return ("Ready · \(controller.modelDisplayName)", Theme.green)
         }
     }

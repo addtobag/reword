@@ -11,6 +11,25 @@ final class PromptBuilderTests: XCTestCase {
         XCTAssertTrue(prompt.contains("em dash"))
     }
 
+    /// What each provider actually receives: Claude gets the prompt as `--system-prompt`, ChatGPT (codex) on stdin.
+    func testEveryVoiceRuleStyleNoteAndSampleReachesBothProviders() {
+        let voice = VoiceProfile(styleNote: "I say cheers", samples: ["Morning all, quick one."])
+        for provider in Provider.allCases {
+            let rewriter = Rewriter(provider: provider, voice: voice)
+            let args = rewriter.arguments()
+            let sent = (args + [rewriter.input(for: "hiya")]).joined(separator: "\n")
+            for rule in PromptBuilder.voiceRules {
+                XCTAssertTrue(sent.contains(rule), "\(provider): missing rule: \(rule)")
+            }
+            XCTAssertTrue(sent.contains("<style_note>\nI say cheers\n</style_note>"), "\(provider)")
+            XCTAssertTrue(sent.contains("Morning all, quick one."), "\(provider)")
+            XCTAssertTrue(sent.contains(#"{"polished": "...", "concise": "...", "detailed": "..."}"#), "\(provider)")
+            XCTAssertTrue(rewriter.input(for: "hiya").hasSuffix("<message>\nhiya\n</message>"), "\(provider)")
+        }
+        // Claude keeps the instructions out of stdin, as before.
+        XCTAssertEqual(Rewriter(provider: .claude, voice: voice).input(for: "hiya"), "<message>\nhiya\n</message>")
+    }
+
     func testAsksForAllThreeVersionsAsJSON() {
         let prompt = PromptBuilder.systemPrompt(voice: VoiceProfile())
         XCTAssertTrue(prompt.contains(#"{"polished": "...", "concise": "...", "detailed": "..."}"#))

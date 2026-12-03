@@ -15,8 +15,8 @@ private struct FakeRunner: ProcessRunning {
 final class RewriterTests: XCTestCase {
     private let home = URL(fileURLWithPath: "/Users/test")
 
-    private func locator(existing: Set<String>) -> ClaudeLocator {
-        ClaudeLocator(home: home, pathEnvironment: "/usr/bin", isExecutable: { existing.contains($0) })
+    private func locator(existing: Set<String>) -> BinaryLocator {
+        BinaryLocator(home: home, pathEnvironment: "/usr/bin", isExecutable: { existing.contains($0) })
     }
 
     private let okStdout = #"{"type":"result","is_error":false,"result":"{\"polished\":\"P\",\"concise\":\"C\",\"detailed\":\"D\"}"}"#
@@ -40,20 +40,20 @@ final class RewriterTests: XCTestCase {
 
     func testBinaryNotFound() async {
         let rewriter = Rewriter(locator: locator(existing: []), runner: FakeRunner(result: .failure(ProcessTimedOut())))
-        await assertThrows(.claudeNotFound) { try await rewriter.rewrite("hello") }
+        await assertThrows(.notFound(.claude)) { try await rewriter.rewrite("hello") }
     }
 
     func testOverridePathThatDoesNotExistIsNotFound() async {
-        let rewriter = Rewriter(claudePathOverride: "/nope/claude",
+        let rewriter = Rewriter(pathOverride: "/nope/claude",
                                 locator: locator(existing: ["/opt/homebrew/bin/claude"]),
                                 runner: FakeRunner(result: .failure(ProcessTimedOut())))
-        await assertThrows(.claudeNotFound) { try await rewriter.rewrite("hello") }
+        await assertThrows(.notFound(.claude)) { try await rewriter.rewrite("hello") }
     }
 
     func testTimeoutMapsToTimedOut() async {
         let rewriter = Rewriter(locator: locator(existing: ["/usr/local/bin/claude"]),
                                 runner: FakeRunner(result: .failure(ProcessTimedOut())))
-        await assertThrows(.timedOut(seconds: 25)) { try await rewriter.rewrite("hello") }
+        await assertThrows(.timedOut(.claude, seconds: 25)) { try await rewriter.rewrite("hello") }
     }
 
     func testRealTimeoutKillsSlowProcess() async throws {
@@ -140,27 +140,27 @@ private final class Captured: @unchecked Sendable {
     func set(_ e: String, _ s: String) { exe = e; stdin = s }
 }
 
-final class ClaudeLocatorTests: XCTestCase {
+final class BinaryLocatorTests: XCTestCase {
     func testPrefersLocalBinThenHomebrew() {
-        let loc = ClaudeLocator(home: URL(fileURLWithPath: "/Users/t"), pathEnvironment: "",
+        let loc = BinaryLocator(home: URL(fileURLWithPath: "/Users/t"), pathEnvironment: "",
                                 isExecutable: { ["/Users/t/.local/bin/claude", "/opt/homebrew/bin/claude"].contains($0) })
-        XCTAssertEqual(loc.locate()?.path, "/Users/t/.local/bin/claude")
+        XCTAssertEqual(loc.locate(.claude)?.path, "/Users/t/.local/bin/claude")
     }
 
     func testFallsBackToPATH() {
-        let loc = ClaudeLocator(home: URL(fileURLWithPath: "/Users/t"), pathEnvironment: "/custom/bin:/usr/bin",
+        let loc = BinaryLocator(home: URL(fileURLWithPath: "/Users/t"), pathEnvironment: "/custom/bin:/usr/bin",
                                 isExecutable: { $0 == "/custom/bin/claude" })
-        XCTAssertEqual(loc.locate()?.path, "/custom/bin/claude")
+        XCTAssertEqual(loc.locate(.claude)?.path, "/custom/bin/claude")
     }
 
     func testOverrideExpandsTilde() {
-        let loc = ClaudeLocator(home: URL(fileURLWithPath: "/Users/t"), pathEnvironment: "",
+        let loc = BinaryLocator(home: URL(fileURLWithPath: "/Users/t"), pathEnvironment: "",
                                 isExecutable: { $0 == "/Users/t/tools/claude" })
-        XCTAssertEqual(loc.locate(override: "~/tools/claude")?.path, "/Users/t/tools/claude")
+        XCTAssertEqual(loc.locate(.claude, override: "~/tools/claude")?.path, "/Users/t/tools/claude")
     }
 
     func testChildPathStartsWithBinaryFolder() {
-        let loc = ClaudeLocator(home: URL(fileURLWithPath: "/Users/t"), pathEnvironment: "/usr/bin")
+        let loc = BinaryLocator(home: URL(fileURLWithPath: "/Users/t"), pathEnvironment: "/usr/bin")
         let path = loc.childPath(for: URL(fileURLWithPath: "/x/y/claude"))
         XCTAssertTrue(path.hasPrefix("/x/y:"))
         XCTAssertEqual(path.components(separatedBy: ":").filter { $0 == "/usr/bin" }.count, 1)
@@ -186,6 +186,6 @@ final class SettingsStoreTests: XCTestCase {
         XCTAssertEqual(reloaded.styleNote, "UK English, casual")
         XCTAssertEqual(reloaded.samples, ["one", "two", "three"])
         XCTAssertEqual(reloaded.model, "opus")
-        XCTAssertEqual(reloaded.makeRewriter().claudePathOverride, "/x/claude")
+        XCTAssertEqual(reloaded.makeRewriter().pathOverride, "/x/claude")
     }
 }

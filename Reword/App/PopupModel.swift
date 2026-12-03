@@ -7,9 +7,10 @@ import RewordCore
 @Observable
 final class PopupModel {
     enum Problem: Equatable {
-        case claudeNotFound
-        case notLoggedIn
-        case timedOut(seconds: Int)
+        case notFound(Provider)
+        case notLoggedIn(Provider)
+        case usageLimit(Provider)
+        case timedOut(Provider, seconds: Int)
         case needsAccessibility
         case noSelection
         /// Replace couldn't paste because the original app quit or wouldn't come forward.
@@ -26,9 +27,10 @@ final class PopupModel {
 
         init(_ error: Error) {
             switch error as? RewriteError {
-            case .claudeNotFound?: self = .claudeNotFound
-            case .notLoggedIn?: self = .notLoggedIn
-            case .timedOut(let s)?: self = .timedOut(seconds: s)
+            case .notFound(let p)?: self = .notFound(p)
+            case .notLoggedIn(let p)?: self = .notLoggedIn(p)
+            case .usageLimit(let p)?: self = .usageLimit(p)
+            case .timedOut(let p, let s)?: self = .timedOut(p, seconds: s)
             case .emptyInput?: self = .noSelection
             default: self = .other(error.localizedDescription)
             }
@@ -50,7 +52,7 @@ final class PopupModel {
     var onRetry: () -> Void = {}
     var onOpenAccessibilitySettings: () -> Void = {}
     var onOpenTerminal: () -> Void = {}
-    var onSetClaudeLocation: () -> Void = {}
+    var onOpenAISettings: () -> Void = {}
 
     var rewrites: Rewrites? {
         if case .loaded(let r, _) = state { return r }

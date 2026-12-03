@@ -10,20 +10,20 @@ extension KeyboardShortcuts.Name {
 }
 
 enum SettingsTab: String, CaseIterable, Identifiable {
-    case general, voice, claude
+    case general, voice, ai
     var id: String { rawValue }
     var title: String {
         switch self {
         case .general: "General"
         case .voice: "My Voice"
-        case .claude: "Claude"
+        case .ai: "AI"
         }
     }
     var systemImage: String {
         switch self {
         case .general: "gearshape"
         case .voice: "text.bubble"
-        case .claude: "apple.terminal"
+        case .ai: "apple.terminal"
         }
     }
 }
@@ -37,9 +37,15 @@ enum WindowID {
 @MainActor
 @Observable
 final class AppController {
-    let settings = SettingsStore()
+    /// Screenshot runs use a throwaway store, so they don't touch (or show) the owner's own settings.
+    let settings = AppController.isSnapshotRun
+        ? SettingsStore(defaults: UserDefaults(suiteName: "reword-snapshot-app") ?? .standard)
+        : SettingsStore()
     private(set) var accessibilityTrusted = Accessibility.isTrusted
-    private(set) var claudeHealth: ClaudeHealth?
+    /// The last health check for each provider.
+    private var healthByProvider: [Provider: ProviderHealth] = [:]
+    /// Bumped by each check, so only the latest one for a provider is kept if they finish out of order.
+    @ObservationIgnored private var healthCheckCount: [Provider: Int] = [:]
     var settingsTab: SettingsTab = .general
 
     /// Set by a SwiftUI view that's always alive (the menu bar label), so AppKit code can open windows.
@@ -64,7 +70,7 @@ final class AppController {
             if !accessibilityTrusted { Accessibility.requestIfNeeded() }
         }
         wirePopup()
-        Task { await refreshClaudeHealth() }
+        Task { await refreshHealth() }
         // Notice when the owner grants Accessibility in System Settings, so the menu bar dot goes away
         // without having to open the menu. Cheap check, only while it's missing.
         Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] timer in
@@ -81,13 +87,25 @@ final class AppController {
         accessibilityTrusted = previewAccessibilityOverride ?? Accessibility.isTrusted
     }
 
-    func refreshClaudeHealth() async {
-        let override = settings.claudePath.isEmpty ? nil : settings.claudePath
-        claudeHealth = await ClaudeHealth.check(override: override)
+    /// Checks the chosen provider in `store` (the app's own settings unless given).
+    func refreshHealth(_ store: SettingsStore? = nil) async {
+        let store = store ?? settings
+        let provider = store.provider
+        let path = store.path(for: provider)
+        let ticket = (healthCheckCount[provider] ?? 0) + 1
+        healthCheckCount[provider] = ticket
+        let result = await ProviderHealth.check(provider, override: path.isEmpty ? nil : path)
+        guard healthCheckCount[provider] == ticket else { return }
+        healthByProvider[provider] = result
+    }
+
+    /// The last check for this provider; nil if it hasn't been checked yet.
+    func health(for provider: Provider) -> ProviderHealth? {
+        previewHealthOverride[provider] ?? healthByProvider[provider]
     }
 
     var modelDisplayName: String {
-        settings.model.prefix(1).uppercased() + settings.model.dropFirst()
+        settings.provider.modelName(settings.activeModel)
     }
 
     var shortcutDescription: String {
@@ -202,9 +220,9 @@ final class AppController {
                 NSWorkspace.shared.openApplication(at: url, configuration: .init())
             }
         }
-        popup.onSetClaudeLocation = { [weak self] in
+        popup.onOpenAISettings = { [weak self] in
             self?.closePopup()
-            self?.openSettings(tab: .claude)
+            self?.openSettings(tab: .ai)
         }
     }
 
@@ -250,6 +268,13 @@ final class AppController {
 
     /// For `--snapshot` only: pretend the permission is or isn't granted (nil = use the real check).
     @ObservationIgnored private var previewAccessibilityOverride: Bool?
+
+    /// For `--snapshot` only: show a health state Reword can't reach on this Mac (e.g. Codex signed in with an API key).
+    private var previewHealthOverride: [Provider: ProviderHealth] = [:]
+
+    func previewHealth(_ health: ProviderHealth?, for provider: Provider) {
+        previewHealthOverride[provider] = health
+    }
 
     func previewAccessibility(_ trusted: Bool?) {
         previewAccessibilityOverride = trusted

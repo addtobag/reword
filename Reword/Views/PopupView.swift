@@ -243,8 +243,10 @@ private struct ProblemView: View {
                 Spacer(minLength: 4)
                 Button("Close", action: model.onClose).buttonStyle(.popupLarge)
                 switch problem {
-                case .claudeNotFound:
-                    Button("Set location…", action: model.onSetClaudeLocation).buttonStyle(.popupLargeTinted)
+                case .notFound:
+                    Button("Set location…", action: model.onOpenAISettings).buttonStyle(.popupLargeTinted)
+                case .usageLimit(.chatgpt):
+                    Button("Settings…", action: model.onOpenAISettings).buttonStyle(.popupLarge)
                 case .notLoggedIn:
                     Button("Open Terminal", action: model.onOpenTerminal).buttonStyle(.popupLarge)
                 case .needsAccessibility:
@@ -273,6 +275,7 @@ private struct ProblemView: View {
         switch problem {
         case .couldNotPaste: ("doc.on.clipboard", Theme.accent)
         case .timedOut: ("clock", Theme.red)
+        case .usageLimit: ("hourglass", Theme.orange)
         case .other: ("exclamationmark.circle", Theme.red)
         case .noSelection: ("text.cursor", Theme.accent)
         default: ("exclamationmark.triangle.fill", Theme.orange)
@@ -281,8 +284,9 @@ private struct ProblemView: View {
 
     private var title: String {
         switch problem {
-        case .claudeNotFound: "Claude Code isn't installed"
-        case .notLoggedIn: "Claude Code isn't logged in"
+        case .notFound(let p): "\(p.toolName) isn't installed"
+        case .notLoggedIn(let p): "\(p.toolName) isn't logged in"
+        case .usageLimit(let p): "You've hit your \(p.displayName) usage limit"
         case .timedOut: "That took too long"
         case .needsAccessibility: "Accessibility access needed"
         case .noSelection: "No text selected"
@@ -293,12 +297,16 @@ private struct ProblemView: View {
 
     private var explanation: AttributedString {
         switch problem {
-        case .claudeNotFound:
-            try! AttributedString(markdown: "Reword uses Claude Code on this Mac to do the rewriting, but couldn't find the `claude` command in the usual places.")
-        case .notLoggedIn:
+        case .notFound(let p):
+            try! AttributedString(markdown: "Reword uses \(p.toolName) on this Mac to do the rewriting, but couldn't find the `\(p.command)` command in the usual places.")
+        case .notLoggedIn(.claude):
             "Claude Code is installed, but it isn't signed in to your account yet."
-        case .timedOut(let seconds):
-            AttributedString("Claude didn't reply within \(seconds) seconds. It might be busy, or your connection dropped for a moment.")
+        case .notLoggedIn(.chatgpt):
+            "Codex is installed, but it isn't signed in to your ChatGPT account yet."
+        case .usageLimit(let p):
+            AttributedString("Your \(p.displayName) plan has run out of usage for now, so \(p.toolName) can't rewrite this.")
+        case .timedOut(let p, let seconds):
+            AttributedString("\(p.displayName) didn't reply within \(seconds) seconds. It might be busy, or your connection dropped for a moment.")
         case .needsAccessibility:
             "Reword can't copy or replace your highlighted text until you allow it in System Settings."
         case .noSelection:
@@ -312,21 +320,28 @@ private struct ProblemView: View {
 
     @ViewBuilder private var nextSteps: some View {
         switch problem {
-        case .claudeNotFound:
+        case .notFound(.claude):
             VStack(alignment: .leading, spacing: 5) {
                 NumberedStep(number: 1, text: "Install Claude Code, then try again.")
                 NumberedStep(number: 2, text: "Already installed somewhere else? Set where it is in Settings.")
             }
-        case .notLoggedIn:
+        case .notFound(.chatgpt):
+            VStack(alignment: .leading, spacing: 5) {
+                NumberedStep(number: 1, text: "Install OpenAI's Codex, then run codex login in Terminal and choose Sign in with ChatGPT.")
+                NumberedStep(number: 2, text: "Already installed somewhere else? Set where it is in Settings.")
+            }
+        case .notLoggedIn(let p):
             VStack(alignment: .leading, spacing: 8) {
-                Text("Open Terminal, run this and sign in. Then come back and try again.")
+                Text(p == .chatgpt
+                     ? "Open Terminal, run this and choose Sign in with ChatGPT. Then come back and try again."
+                     : "Open Terminal, run this and sign in. Then come back and try again.")
                     .font(.system(size: Theme.body))
                     .fixedSize(horizontal: false, vertical: true)
                 HStack {
-                    Text("claude").font(.system(size: Theme.body, design: .monospaced))
+                    Text(p.loginCommand).font(.system(size: Theme.body, design: .monospaced))
                     Spacer()
                     Button {
-                        SelectionService.copyToClipboard("claude")
+                        SelectionService.copyToClipboard(p.loginCommand)
                         copiedCommand = true
                     } label: {
                         Label(copiedCommand ? "Copied" : "Copy", systemImage: copiedCommand ? "checkmark" : "doc.on.doc")
@@ -342,6 +357,12 @@ private struct ProblemView: View {
         case .timedOut:
             Text("Try again. If it keeps happening, check you're online.")
                 .font(.system(size: Theme.body))
+        case .usageLimit(let p):
+            Text(p == .chatgpt
+                 ? "Try again when your limit resets, or switch to Claude in Settings."
+                 : "Try again when your limit resets.")
+                .font(.system(size: Theme.body))
+                .fixedSize(horizontal: false, vertical: true)
         default:
             EmptyView()
         }

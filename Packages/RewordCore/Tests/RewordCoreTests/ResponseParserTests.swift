@@ -67,20 +67,20 @@ final class ResponseParserTests: XCTestCase {
     func testNotLoggedInFromResultText() {
         let out = envelope(result: "Not logged in · Please run /login", isError: true)
         XCTAssertThrowsError(try ResponseParser.parse(stdout: out, exitCode: 1)) {
-            XCTAssertEqual($0 as? RewriteError, .notLoggedIn)
+            XCTAssertEqual($0 as? RewriteError, .notLoggedIn(.claude))
         }
     }
 
     func testNotLoggedInFrom401() {
         let out = envelope(result: "Something went wrong", isError: true, status: 401)
         XCTAssertThrowsError(try ResponseParser.parse(stdout: out, exitCode: 1)) {
-            XCTAssertEqual($0 as? RewriteError, .notLoggedIn)
+            XCTAssertEqual($0 as? RewriteError, .notLoggedIn(.claude))
         }
     }
 
     func testNotLoggedInFromStderrOnly() {
         XCTAssertThrowsError(try ResponseParser.parse(stdout: "", stderr: "Invalid API key · Please run /login", exitCode: 1)) {
-            XCTAssertEqual($0 as? RewriteError, .notLoggedIn)
+            XCTAssertEqual($0 as? RewriteError, .notLoggedIn(.claude))
         }
     }
 
@@ -94,13 +94,13 @@ final class ResponseParserTests: XCTestCase {
     func testOtherCLIErrorIsReported() {
         let out = envelope(result: "There's an issue with the selected model (sonnet-bogus).", isError: true, status: 404)
         XCTAssertThrowsError(try ResponseParser.parse(stdout: out, exitCode: 1)) {
-            XCTAssertEqual($0 as? RewriteError, .claudeFailed("There's an issue with the selected model (sonnet-bogus)."))
+            XCTAssertEqual($0 as? RewriteError, .failed(.claude, "There's an issue with the selected model (sonnet-bogus)."))
         }
     }
 
     func testCrashWithNoEnvelopeUsesStderr() {
         XCTAssertThrowsError(try ResponseParser.parse(stdout: "", stderr: "\nboom: segfault\n", exitCode: 2)) {
-            XCTAssertEqual($0 as? RewriteError, .claudeFailed("boom: segfault"))
+            XCTAssertEqual($0 as? RewriteError, .failed(.claude, "boom: segfault"))
         }
     }
 }

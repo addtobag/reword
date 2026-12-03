@@ -1,7 +1,7 @@
 import XCTest
 @testable import RewordCore
 
-/// Real Rewriter + real ProcessRunner + real ClaudeLocator, with small shell scripts standing in for `claude`.
+/// Real Rewriter + real ProcessRunner + real BinaryLocator, with small shell scripts standing in for `claude`.
 /// Covers the error paths the popup shows: wrong path, timeout, bad JSON, not logged in.
 final class RewriterEndToEndTests: XCTestCase {
     private var dir: URL!
@@ -27,8 +27,8 @@ final class RewriterEndToEndTests: XCTestCase {
 
     private func rewriter(path: String, timeout: TimeInterval = 10) -> Rewriter {
         // Empty PATH so the locator can't fall back to the real `claude` on this Mac.
-        Rewriter(claudePathOverride: path, timeout: timeout,
-                 locator: ClaudeLocator(home: dir, pathEnvironment: ""))
+        Rewriter(pathOverride: path, timeout: timeout,
+                 locator: BinaryLocator(home: dir, pathEnvironment: ""))
     }
 
     private func error(_ body: () async throws -> Rewrites) async -> RewriteError? {
@@ -67,18 +67,18 @@ final class RewriterEndToEndTests: XCTestCase {
 
     func testWrongPathIsNotFound() async {
         let e = await error { try await rewriter(path: dir.appendingPathComponent("nope/claude").path).rewrite("hello") }
-        XCTAssertEqual(e, .claudeNotFound)
+        XCTAssertEqual(e, .notFound(.claude))
     }
 
     func testNonExecutableFileIsNotFound() async throws {
         let path = try fakeClaude("echo hi", executable: false)
         let e = await error { try await rewriter(path: path).rewrite("hello") }
-        XCTAssertEqual(e, .claudeNotFound)
+        XCTAssertEqual(e, .notFound(.claude))
     }
 
     func testFolderInsteadOfFileIsNotFound() async {
         let e = await error { try await rewriter(path: dir.path).rewrite("hello") }
-        XCTAssertEqual(e, .claudeNotFound)
+        XCTAssertEqual(e, .notFound(.claude))
     }
 
     // MARK: - Timeout
@@ -87,7 +87,7 @@ final class RewriterEndToEndTests: XCTestCase {
         let path = try fakeClaude("cat >/dev/null; sleep 20")
         let start = Date()
         let e = await error { try await rewriter(path: path, timeout: 1).rewrite("hello") }
-        XCTAssertEqual(e, .timedOut(seconds: 1))
+        XCTAssertEqual(e, .timedOut(.claude, seconds: 1))
         XCTAssertLessThan(Date().timeIntervalSince(start), 4)
     }
 
@@ -132,13 +132,13 @@ final class RewriterEndToEndTests: XCTestCase {
     func testNotLoggedInFromRealProcess() async throws {
         let path = try fakeClaude(#"cat >/dev/null; printf '%s' '{"type":"result","is_error":true,"result":"Invalid API key · Please run /login"}'; exit 1"#)
         let e = await error { try await rewriter(path: path).rewrite("hello") }
-        XCTAssertEqual(e, .notLoggedIn)
+        XCTAssertEqual(e, .notLoggedIn(.claude))
     }
 
     func testCrashIsClaudeFailedWithStderr() async throws {
         let path = try fakeClaude("cat >/dev/null; echo 'node: something exploded' >&2; exit 3")
         let e = await error { try await rewriter(path: path).rewrite("hello") }
-        guard case .claudeFailed(let msg) = e else { return XCTFail("expected claudeFailed, got \(String(describing: e))") }
+        guard case .failed(.claude, let msg) = e else { return XCTFail("expected failed, got \(String(describing: e))") }
         XCTAssertTrue(msg.contains("exploded"), msg)
     }
 }

@@ -1,6 +1,6 @@
 import Foundation
 
-/// Turns the output of `claude -p --output-format json` into `Rewrites`.
+/// Turns the output of `claude -p --output-format json` into `Rewrites`. (Codex output: `CodexCLI.parse`.)
 ///
 /// The CLI prints an envelope like `{"type":"result","is_error":false,"result":"<model text>", ...}`.
 /// The model text should itself be a JSON object with polished/concise/detailed keys.
@@ -29,34 +29,34 @@ public enum ResponseParser {
         if envelope?.is_error == true { errorTexts.append(envelope?.result ?? "") }
         if envelope == nil && exitCode != 0 { errorTexts.append(stdout) }
         if envelope?.api_error_status == 401 || looksLikeNotLoggedIn(errorTexts) {
-            throw RewriteError.notLoggedIn
+            throw RewriteError.notLoggedIn(.claude)
         }
 
         guard let envelope else {
             if exitCode != 0 {
-                throw RewriteError.claudeFailed(firstLine(of: stderr.isEmpty ? stdout : stderr) ?? "exit code \(exitCode)")
+                throw RewriteError.failed(.claude, firstLine(of: stderr.isEmpty ? stdout : stderr) ?? "exit code \(exitCode)")
             }
-            throw RewriteError.badResponse("The reply wasn't in the expected format.")
+            throw RewriteError.badResponse(.claude, "The reply wasn't in the expected format.")
         }
 
         if envelope.is_error == true || exitCode != 0 {
             let detail = firstLine(of: envelope.result ?? "") ?? firstLine(of: stderr) ?? "exit code \(exitCode)"
-            throw RewriteError.claudeFailed(detail)
+            throw RewriteError.failed(.claude, detail)
         }
 
         guard let result = envelope.result, !result.isEmpty else {
-            throw RewriteError.badResponse("The reply was empty.")
+            throw RewriteError.badResponse(.claude, "The reply was empty.")
         }
-        return try parseVersions(result)
+        return try parseVersions(result, provider: .claude)
     }
 
     /// Parses the model's own text, tolerating code fences or a sentence around the JSON.
-    public static func parseVersions(_ text: String) throws -> Rewrites {
+    public static func parseVersions(_ text: String, provider: Provider = .claude) throws -> Rewrites {
         guard let json = extractJSONObject(from: text),
               let data = json.data(using: .utf8),
               let versions = try? JSONDecoder().decode(Versions.self, from: data)
         else {
-            throw RewriteError.badResponse("The versions weren't valid JSON.")
+            throw RewriteError.badResponse(provider, "The versions weren't valid JSON.")
         }
 
         func clean(_ value: String?) -> String? {
@@ -68,7 +68,7 @@ public enum ResponseParser {
               let concise = clean(versions.concise),
               let detailed = clean(versions.detailed)
         else {
-            throw RewriteError.badResponse("One or more versions were missing.")
+            throw RewriteError.badResponse(provider, "One or more versions were missing.")
         }
         return Rewrites(polished: polished, concise: concise, detailed: detailed)
     }
