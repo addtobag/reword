@@ -29,6 +29,33 @@ enum Snapshotter {
         await popup("popup-loading", .loading(started: Date().addingTimeInterval(-2)))
         await popup("popup-three-versions", .loaded(sample, took: 4.1))
         await popup("popup-three-versions-dark", .loaded(sample, took: 4.1), dark: true)
+
+        // "Add a note" (D-108).
+        let warmer = Rewrites(
+            polished: "Hey both, really sorry, I won't be able to make the call tomorrow. I've got the dentist at 10 and it's probably going to run over. Could we move it to Thursday? Or I can just send my notes over if that's easier for you. Cheers",
+            concise: "Hey both, sorry, I can't make tomorrow's call as I've got the dentist at 10. Could we move it to Thursday? Or I'll send my notes over. Cheers",
+            detailed: "Hey both, really sorry for the short notice, I won't be able to make the call tomorrow. I've got the dentist at 10 and it's probably going to run over. Could we move it to Thursday instead? If that's tricky, I'm happy to send my notes over beforehand so you're not held up. Cheers")
+        func note(_ name: String, dark: Bool = false, _ setUp: () -> Void) async {
+            model.resetNote()
+            setUp()
+            await popup(name, .loaded(sample, took: 2.8), dark: dark)
+        }
+        await note("popup-note-2-field-open") { model.noteFieldOpen = true; model.noteFieldFocused = true }
+        await note("popup-note-3-typing") {
+            model.noteFieldOpen = true; model.noteFieldFocused = true; model.noteDraft = "make it warmer"
+        }
+        await note("popup-note-4-rewriting") { model.noteRun = .running(note: "make it warmer", started: Date().addingTimeInterval(-2)) }
+        await note("popup-note-5-new-versions") { model.noted = .init(note: "make it warmer", rewrites: warmer, took: 3.4) }
+        await note("popup-note-5-new-versions-dark", dark: true) { model.noted = .init(note: "make it warmer", rewrites: warmer, took: 3.4) }
+        await note("popup-note-6-changing-the-note") {
+            model.noted = .init(note: "make it warmer", rewrites: warmer, took: 3.4)
+            model.noteFieldOpen = true; model.noteFieldFocused = true
+            model.noteDraft = "make it warmer, and mention I'll send notes by 5"
+        }
+        await note("popup-note-7-failed") { model.noteRun = .failed(note: "make it warmer", .timedOut(.claude, seconds: 25)) }
+        await note("popup-note-7-failed-not-logged-in") { model.noteRun = .failed(note: "make it warmer", .notLoggedIn(.claude)) }
+        model.resetNote()
+
         // Long text on a 1440×900 screen: each version scrolls inside its card so the popup fits.
         let long = (1...9).map { "Paragraph \($0): we started this to fix something I'd watched for years, teams retyping order spreadsheets by hand, line by line, into their systems." }
             .joined(separator: "\n\n")

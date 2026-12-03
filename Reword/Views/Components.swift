@@ -61,9 +61,11 @@ struct PopupButtonStyle: ButtonStyle {
     var large = false
     /// Accent-coloured text on a normal button, e.g. "Set location…".
     var tinted = false
+    /// Shorter, for strips (the note strip's "Change").
+    var small = false
 
     func makeBody(configuration: Configuration) -> some View {
-        PillButton(configuration: configuration, prominent: prominent, large: large, tinted: tinted)
+        PillButton(configuration: configuration, prominent: prominent, large: large, tinted: tinted, small: small)
     }
 
     private struct PillButton: View {
@@ -71,6 +73,7 @@ struct PopupButtonStyle: ButtonStyle {
         let prominent: Bool
         let large: Bool
         let tinted: Bool
+        let small: Bool
         @Environment(\.isEnabled) private var isEnabled
         @State private var hovering = false
 
@@ -79,7 +82,7 @@ struct PopupButtonStyle: ButtonStyle {
                 .font(.system(size: large ? Theme.body : Theme.pill, weight: .medium))
                 .foregroundStyle(prominent ? Theme.onAccentText : tinted ? Theme.accent : Theme.text)
                 .padding(.horizontal, Theme.buttonPadH)
-                .frame(height: Theme.buttonHeight)
+                .frame(height: small ? Theme.smallButtonHeight : Theme.buttonHeight)
             Group {
                 if prominent {
                     label
@@ -107,6 +110,7 @@ extension ButtonStyle where Self == PopupButtonStyle {
     static var popupLarge: PopupButtonStyle { PopupButtonStyle(large: true) }
     static var popupLargeProminent: PopupButtonStyle { PopupButtonStyle(prominent: true, large: true) }
     static var popupLargeTinted: PopupButtonStyle { PopupButtonStyle(large: true, tinted: true) }
+    static var popupSmall: PopupButtonStyle { PopupButtonStyle(small: true) }
 }
 
 /// A glass group with a heading above and an optional note below, as in the Settings design.

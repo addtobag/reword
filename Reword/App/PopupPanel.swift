@@ -4,7 +4,8 @@ import SwiftUI
 
 /// A floating panel that takes keystrokes without pulling the owner's app out of the front.
 final class PopupPanel: NSPanel {
-    /// Return = Polished, 1–3 = pick one, Esc = close. Return true if handled.
+    /// Return = Polished, 1–3 = pick one, / = add a note, Esc = close. Return true if handled. Should leave keys alone
+    /// while `isEditingText`.
     var onKey: (NSEvent) -> Bool = { _ in false }
 
     init<Content: View>(rootView: Content) {
@@ -45,9 +46,35 @@ final class PopupPanel: NSPanel {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
 
+    /// True while a text field in the popup has the keyboard (AppKit gives it a field editor, an NSText).
+    /// Read straight from AppKit, so it can't lag behind SwiftUI's focus state.
+    var isEditingText: Bool { firstResponder is NSText }
+
     override func sendEvent(_ event: NSEvent) {
+        if event.type == .keyDown, isEditingText, let command = PopupKey.editCommand(for: event), perform(command) { return }
         if event.type == .keyDown, onKey(event) { return }
         super.sendEvent(event)
+    }
+
+    /// ⌘X / ⌘C / ⌘V / ⌘A / ⌘Z / ⇧⌘Z in the note field. Normally the Edit menu does these, but Reword never becomes
+    /// the active app, so its menu can't be relied on; send them straight to the field's editor instead.
+    private func perform(_ command: PopupKey.EditCommand) -> Bool {
+        guard let responder = firstResponder else { return false }
+        switch command {
+        case .action(let selector):
+            return responder.tryToPerform(selector, with: self)
+        case .undo:
+            guard let undo = responder.undoManager, undo.canUndo else { return true }
+            undo.undo()
+            // Undo changes the editor's text without telling the field, so SwiftUI's copy would go stale.
+            (responder as? NSTextView)?.didChangeText()
+            return true
+        case .redo:
+            guard let undo = responder.undoManager, undo.canRedo else { return true }
+            undo.redo()
+            (responder as? NSTextView)?.didChangeText()
+            return true
+        }
     }
 
     /// Places the panel just below and to the right of the mouse, kept on screen.
@@ -86,4 +113,30 @@ enum PopupKey {
     }
 
     static func isEscape(_ event: NSEvent) -> Bool { event.keyCode == UInt16(kVK_Escape) }
+
+    enum EditCommand: Equatable {
+        case action(Selector)
+        case undo, redo
+    }
+
+    /// The standard text editing shortcuts.
+    static func editCommand(for event: NSEvent) -> EditCommand? {
+        let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
+        guard flags == .command || flags == [.command, .shift] else { return nil }
+        let shift = flags.contains(.shift)
+        switch (event.charactersIgnoringModifiers?.lowercased(), shift) {
+        case ("x", false): return .action(#selector(NSText.cut(_:)))
+        case ("c", false): return .action(#selector(NSText.copy(_:)))
+        case ("v", false): return .action(#selector(NSText.paste(_:)))
+        case ("a", false): return .action(#selector(NSText.selectAll(_:)))
+        case ("z", false): return .undo
+        case ("z", true): return .redo
+        default: return nil
+        }
+    }
+
+    /// "/" opens the note field.
+    static func isSlash(_ event: NSEvent) -> Bool {
+        event.charactersIgnoringModifiers == "/" && event.modifierFlags.intersection([.command, .control, .option]).isEmpty
+    }
 }

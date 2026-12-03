@@ -20,6 +20,7 @@ struct PopupView: View {
             if showsOriginal {
                 OriginalStrip(text: model.originalPreview)
             }
+            noteBar
             content
         }
         .frame(width: Theme.popupWidth)
@@ -41,15 +42,29 @@ struct PopupView: View {
             case .loading(let started):
                 LoadingRing()
                 Text("Rewording…").fontWeight(.semibold)
-                TimelineView(.periodic(from: started, by: 1)) { context in
-                    Text("\(max(0, Int(context.date.timeIntervalSince(started))))s")
-                        .monospacedDigit()
-                        .foregroundStyle(Theme.text2)
+                Seconds(since: started)
+            case .loaded:
+                switch model.noteRun {
+                case .running(_, let started):
+                    LoadingRing()
+                    Text("Rewriting with your note…").fontWeight(.semibold)
+                    Seconds(since: started)
+                case .failed:
+                    RewordGlyphView(size: Theme.glyphSize).foregroundStyle(Theme.accent)
+                    Text("Reword").fontWeight(.semibold)
+                case .idle:
+                    RewordGlyphView(size: Theme.glyphSize).foregroundStyle(Theme.accent)
+                    Text("Reword").fontWeight(.semibold)
+                    if let took = model.took {
+                        Text("3 versions in \(String(format: "%.1f", took))s").foregroundStyle(Theme.text2)
+                    }
+                    if model.noted == nil {
+                        AddNoteButton(active: model.noteFieldOpen) {
+                            if model.noteFieldOpen { model.closeNoteField() } else { model.openNoteField() }
+                        }
+                        .padding(.leading, Theme.notePillLeading)
+                    }
                 }
-            case .loaded(_, let took):
-                RewordGlyphView(size: Theme.glyphSize).foregroundStyle(Theme.accent)
-                Text("Reword").fontWeight(.semibold)
-                Text("3 versions in \(String(format: "%.1f", took))s").foregroundStyle(Theme.text2)
             case .failed:
                 RewordGlyphView(size: Theme.glyphSize).foregroundStyle(Theme.accent)
                 Text("Reword").fontWeight(.semibold)
@@ -78,9 +93,13 @@ struct PopupView: View {
                 Text("cancel")
             }
 
-        case .loaded(let rewrites, _):
+        case .loaded(let plain, _):
+            let rewrites = model.rewrites ?? plain
+            let running = model.isNoteRunning
             ForEach(Array(rewrites.all.enumerated()), id: \.offset) { index, item in
-                VersionCard(number: index + 1, style: item.style, highlighted: index == 0,
+                // The Polished outline goes while typing a note or rewriting with one.
+                VersionCard(number: index + 1, style: item.style,
+                            highlighted: index == 0 && !running && !model.noteFieldFocused,
                             delta: model.original.isEmpty ? nil : WordDelta.label(original: model.original, rewrite: item.text),
                             onCopy: { model.onCopy(item.style) }, onReplace: { model.onReplace(item.style) }) {
                     CardText(text: item.text, maxHeight: model.maxTextHeight)
@@ -99,17 +118,9 @@ struct PopupView: View {
                     .accessibilityLabel("Replace")
                     .help(index == 0 ? "Replace (↩ or 1)" : "Replace (\(index + 1))")
                 }
+                .dimmedWhileRewriting(running)
             }
-            HintPill {
-                KeyCap(label: "1", fill: Theme.hintKey, ink: Theme.hintText)
-                KeyCap(label: "2", fill: Theme.hintKey, ink: Theme.hintText)
-                KeyCap(label: "3", fill: Theme.hintKey, ink: Theme.hintText)
-                Text("replace")
-                KeyCap(label: "↩", fill: Theme.hintKey, ink: Theme.hintText).padding(.leading, Theme.hintGap)
-                Text("Polished")
-                KeyCap(label: "esc", fill: Theme.hintKey, ink: Theme.hintText).padding(.leading, Theme.hintGap)
-                Text("close")
-            }
+            loadedHint
 
         case .failed(let problem):
             ProblemView(problem: problem, model: model)
@@ -117,9 +128,297 @@ struct PopupView: View {
                 .glassCard(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
         }
     }
+
+    /// Under the header: the note field, the note being used, or why the note run failed.
+    @ViewBuilder private var noteBar: some View {
+        if case .loaded = model.state {
+            if model.noteFieldOpen {
+                NoteField(model: model)
+            } else {
+                switch model.noteRun {
+                case .running(let note, _):
+                    NoteStrip(note: note, finished: false)
+                case .failed(let note, let problem):
+                    ProblemView(problem: problem, model: model, note: note)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .glassCard(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
+                case .idle:
+                    if let noted = model.noted {
+                        NoteStrip(note: noted.note, finished: true,
+                                  onChange: { model.openNoteField(prefill: noted.note) },
+                                  onRemove: model.removeNote)
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var loadedHint: some View {
+        if model.noteFieldOpen {
+            HintPill {
+                if model.noteDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    Text("Type what to change")
+                } else {
+                    KeyCap(label: "↩", fill: Theme.hintKey, ink: Theme.hintText)
+                    Text("rewrite all 3")
+                }
+                KeyCap(label: "esc", fill: Theme.hintKey, ink: Theme.hintText).padding(.leading, Theme.hintGap)
+                Text("cancel note")
+            }
+        } else if model.isNoteRunning {
+            HintPill {
+                Text("Usually takes 3 to 8 seconds")
+                KeyCap(label: "esc", fill: Theme.hintKey, ink: Theme.hintText).padding(.leading, Theme.hintGap)
+                Text("stop and keep these")
+            }
+        } else {
+            HintPill {
+                KeyCap(label: "1", fill: Theme.hintKey, ink: Theme.hintText)
+                KeyCap(label: "2", fill: Theme.hintKey, ink: Theme.hintText)
+                KeyCap(label: "3", fill: Theme.hintKey, ink: Theme.hintText)
+                Text("replace")
+                KeyCap(label: "↩", fill: Theme.hintKey, ink: Theme.hintText).padding(.leading, Theme.hintGap)
+                Text("Polished")
+                KeyCap(label: "/", fill: Theme.hintKey, ink: Theme.hintText).padding(.leading, Theme.hintGap)
+                Text(model.noted == nil ? "add a note" : "change note")
+                KeyCap(label: "esc", fill: Theme.hintKey, ink: Theme.hintText).padding(.leading, Theme.hintGap)
+                Text("close")
+            }
+        }
+    }
+}
+
+/// "2s", counting up.
+private struct Seconds: View {
+    let since: Date
+    var body: some View {
+        TimelineView(.periodic(from: since, by: 1)) { context in
+            Text("\(max(0, Int(context.date.timeIntervalSince(since))))s")
+                .monospacedDigit()
+                .foregroundStyle(Theme.text2)
+        }
+    }
+}
+
+/// "Add a note /" in the header: a white pill, blue while the note field is open.
+private struct AddNoteButton: View {
+    let active: Bool
+    let action: () -> Void
+    @State private var hovering = false
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: Theme.notePillGap) {
+                Image(systemName: "pencil").font(.system(size: Theme.noteIcon, weight: .semibold))
+                    .foregroundStyle(active ? Theme.onAccentText : Theme.accent)
+                Text("Add a note").fontWeight(.medium)
+                KeyCap(label: "/", fill: active ? Theme.onAccentKey : Theme.kbd,
+                       ink: active ? Theme.onAccentText : Theme.text2, compact: true)
+            }
+            .foregroundStyle(active ? Theme.onAccentText : Theme.text)
+            .padding(.horizontal, Theme.notePillPadH)
+            .frame(height: Theme.notePillHeight)
+            .background { if active { Capsule().fill(Theme.accent) } }
+            .modifier(WhitePill(on: !active, hovering: hovering))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .help("Add a note (/)")
+    }
+}
+
+private struct WhitePill: ViewModifier {
+    let on: Bool
+    let hovering: Bool
+    func body(content: Content) -> some View {
+        if on {
+            content.controlPill(Capsule(), fill: hovering ? Theme.controlFillHover : Theme.controlFill)
+        } else {
+            content
+        }
+    }
+}
+
+/// The glass field for the owner's note. Return sends, Esc closes only the field.
+private struct NoteField: View {
+    @Bindable var model: PopupModel
+    @FocusState private var focused: Bool
+
+    private var hasText: Bool { !model.noteDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+    var body: some View {
+        HStack(spacing: Theme.noteFieldGap) {
+            Image(systemName: "pencil").font(.system(size: Theme.noteIcon, weight: .semibold)).foregroundStyle(Theme.accent)
+            TextField("Note", text: $model.noteDraft,
+                      prompt: Text("What should change? e.g. make it warmer, mention the deadline"))
+                .textFieldStyle(.plain)
+                .font(.system(size: Theme.cardText))
+                .lineLimit(1)
+                .focused($focused)
+                .focusEffectDisabled()
+                .onSubmit(send)
+                .onExitCommand(perform: model.closeNoteField)
+                .accessibilityLabel("Note: what should change?")
+            Button(action: send) {
+                Image(systemName: "arrow.up")
+                    .font(.system(size: Theme.sendIcon, weight: .bold))
+                    .foregroundStyle(hasText ? Theme.onAccentText : Theme.text3)
+                    .frame(width: Theme.sendButtonSize, height: Theme.sendButtonSize)
+                    .background(Circle().fill(hasText ? Theme.accent : Theme.kbd))
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .disabled(!hasText)
+            .help("Rewrite all 3 with this note (↩)")
+            .accessibilityLabel("Rewrite with note")
+        }
+        .padding(.leading, Theme.noteFieldPadLeading)
+        .padding(.trailing, Theme.noteFieldPadTrailing)
+        .frame(maxWidth: .infinity, minHeight: Theme.noteFieldHeight, maxHeight: Theme.noteFieldHeight)
+        .focusEffectDisabled()   // the glass outline is the focus ring
+        .glassCard(Capsule(), selected: model.noteFieldFocused)
+        // "Change" / "Edit note" fill the field in: put the cursor at the end instead of selecting it all.
+        .background(CursorToEnd(trigger: model.noteFocusRequest))
+        .onAppear { focused = true }
+        .onChange(of: model.noteFocusRequest) { focused = true }
+        .onChange(of: focused) { _, now in model.noteFieldFocused = now }
+    }
+
+    private func send() {
+        guard hasText else { return }
+        model.onSteer(model.noteDraft)
+    }
+}
+
+/// Once the note field has the keyboard, puts the cursor after the text (AppKit selects it all on focus).
+/// Runs when the field appears and again whenever `trigger` changes (the keyboard put back in the field).
+/// Works on the field's own editor, found through this view's window, so the panel needn't be the app's
+/// key window (Reword never becomes the active app).
+private struct CursorToEnd: NSViewRepresentable {
+    var trigger = 0
+
+    func makeNSView(context: Context) -> Probe {
+        let probe = Probe()
+        probe.trigger = trigger
+        return probe
+    }
+
+    func updateNSView(_ probe: Probe, context: Context) {
+        guard probe.trigger != trigger else { return }
+        probe.trigger = trigger
+        // Let SwiftUI move the focus first, so the old editor isn't the one changed.
+        DispatchQueue.main.async { probe.moveWhenFocused(triesLeft: Theme.cursorToEndTries) }
+    }
+
+    final class Probe: NSView {
+        var trigger = 0
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard window != nil else { return }
+            moveWhenFocused(triesLeft: Theme.cursorToEndTries)
+        }
+
+        /// SwiftUI hands the field the keyboard a moment after it appears; wait for that.
+        /// Keeps going until the cursor has stayed at the end for three turns in a row: AppKit may select it all
+        /// a moment after focus, later still when the Mac is busy.
+        func moveWhenFocused(triesLeft: Int, settled: Int = 0) {
+            var settled = settled
+            if let editor = window?.firstResponder as? NSTextView {
+                let end = NSRange(location: (editor.string as NSString).length, length: 0)
+                if editor.selectedRange() == end {
+                    settled += 1
+                    if settled >= 3 { return }
+                } else {
+                    settled = 0
+                    editor.setSelectedRange(end)
+                }
+            }
+            guard triesLeft > 0, window != nil else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + Theme.cursorToEndInterval) { [weak self] in
+                self?.moveWhenFocused(triesLeft: triesLeft - 1, settled: settled)
+            }
+        }
+    }
+}
+
+/// "Your note [make it warmer]": grey while rewriting, blue with Change and × once the versions are in.
+private struct NoteStrip: View {
+    let note: String
+    let finished: Bool
+    var onChange: () -> Void = {}
+    var onRemove: () -> Void = {}
+
+    var body: some View {
+        HStack(spacing: Theme.noteStripGap) {
+            Image(systemName: "pencil").font(.system(size: Theme.noteIcon, weight: .semibold)).foregroundStyle(Theme.accent)
+            Text("Your note").foregroundStyle(Theme.text2)
+            Text(note.split(whereSeparator: \.isNewline).joined(separator: " "))
+                .fontWeight(.medium)
+                .foregroundStyle(finished ? Theme.accent : Theme.text)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .padding(.horizontal, Theme.chipPadH)
+                .padding(.vertical, Theme.chipPadV)
+                .background(finished ? Theme.noteChip : Theme.chip, in: Capsule())
+            Spacer(minLength: 4)
+            if finished {
+                Button("Change", action: onChange).buttonStyle(.popupSmall)
+                CloseButton(help: "Remove note", action: onRemove)
+            }
+        }
+        .font(.system(size: Theme.body))
+        .padding(.leading, Theme.noteStripPadLeading)
+        .padding(.trailing, Theme.headerPadTrailing)
+        .frame(height: Theme.headerHeight)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .glassCard(Capsule())
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Your note: \(note)")
+    }
+}
+
+extension View {
+    /// While rewriting with a note, the old versions stay, dimmed, with a light band sweeping across.
+    fileprivate func dimmedWhileRewriting(_ on: Bool) -> some View {
+        modifier(DimmedWhileRewriting(on: on))
+    }
+}
+
+private struct DimmedWhileRewriting: ViewModifier {
+    let on: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(on ? Theme.dimmedCardOpacity : 1)
+            .allowsHitTesting(!on)
+            .accessibilityHidden(on)
+            .overlay {
+                if on && !reduceMotion {
+                    Sweep().clipShape(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
+                        .allowsHitTesting(false)
+                }
+            }
+    }
+}
+
+private struct Sweep: View {
+    @State private var moving = false
+    var body: some View {
+        GeometryReader { geo in
+            let band = geo.size.width * Theme.sweepWidth
+            LinearGradient(colors: [.clear, Theme.sweep, .clear], startPoint: .leading, endPoint: .trailing)
+                .frame(width: band)
+                .offset(x: moving ? geo.size.width : -band)
+                .animation(.linear(duration: Theme.sweepDuration).repeatForever(autoreverses: false), value: moving)
+        }
+        .onAppear { moving = true }
+    }
 }
 
 private struct CloseButton: View {
+    var help = "Close (esc)"
     let action: () -> Void
     @State private var hovering = false
     var body: some View {
@@ -130,7 +429,8 @@ private struct CloseButton: View {
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
-        .help("Close (esc)")
+        .help(help)
+        .accessibilityLabel(help)
         .onHover { hovering = $0 }
     }
 }
@@ -347,6 +647,8 @@ private struct SkeletonLines: View {
 private struct ProblemView: View {
     let problem: PopupModel.Problem
     let model: PopupModel
+    /// Set when a rewrite with this note failed: the versions already made are still below.
+    var note: String? = nil
     @State private var copiedCommand = false
 
     var body: some View {
@@ -357,7 +659,7 @@ private struct ProblemView: View {
                     Text(title).font(.system(size: Theme.errorTitle, weight: .semibold))
                     Text(explanation).font(.system(size: Theme.errorBody)).foregroundStyle(Theme.text2).lineSpacing(1.5)
                         .fixedSize(horizontal: false, vertical: true)
-                    nextSteps.padding(.top, 8)
+                    if note == nil || hasFix { nextSteps.padding(.top, 8) }
                 }
             }
             .padding(.horizontal, Theme.cardPadH + 2)
@@ -374,26 +676,54 @@ private struct ProblemView: View {
                     .foregroundStyle(Theme.text2)
                 }
                 Spacer(minLength: 4)
-                Button("Close", action: model.onClose).buttonStyle(.popupLarge)
-                switch problem {
-                case .notFound:
-                    Button("Set location…", action: model.onOpenAISettings).buttonStyle(.popupLargeTinted)
-                case .usageLimit(.chatgpt):
-                    Button("Settings…", action: model.onOpenAISettings).buttonStyle(.popupLarge)
-                case .notLoggedIn:
-                    Button("Open Terminal", action: model.onOpenTerminal).buttonStyle(.popupLarge)
-                case .needsAccessibility:
-                    Button("Open System Settings…", action: model.onOpenAccessibilitySettings)
-                        .buttonStyle(.popupLargeProminent)
-                default:
-                    EmptyView()
-                }
-                if canRetry {
-                    Button("Try again", action: model.onRetry).buttonStyle(.popupLargeProminent)
+                if let note {
+                    // A tool problem (not installed, not logged in) isn't fixed by changing the note.
+                    if hasFix {
+                        fixButton
+                    } else {
+                        Button("Edit note") { model.openNoteField(prefill: note) }.buttonStyle(.popupLarge)
+                    }
+                    Button("Try again") { model.onSteer(note) }.buttonStyle(.popupLargeProminent)
+                } else {
+                    buttons
                 }
             }
             .padding(.horizontal, Theme.cardPadH)
             .padding(.bottom, Theme.cardPadV)
+        }
+    }
+
+    @ViewBuilder private var buttons: some View {
+        Button("Close", action: model.onClose).buttonStyle(.popupLarge)
+        if hasFix {
+            fixButton
+        } else if case .needsAccessibility = problem {
+            Button("Open System Settings…", action: model.onOpenAccessibilitySettings)
+                .buttonStyle(.popupLargeProminent)
+        }
+        if canRetry {
+            Button("Try again", action: model.onRetry).buttonStyle(.popupLargeProminent)
+        }
+    }
+
+    /// Problems with the AI tool itself, which have their own fix.
+    private var hasFix: Bool {
+        switch problem {
+        case .notFound, .notLoggedIn, .usageLimit(.chatgpt): true
+        default: false
+        }
+    }
+
+    @ViewBuilder private var fixButton: some View {
+        switch problem {
+        case .notFound:
+            Button("Set location…", action: model.onOpenAISettings).buttonStyle(.popupLargeTinted)
+        case .usageLimit(.chatgpt):
+            Button("Settings…", action: model.onOpenAISettings).buttonStyle(.popupLarge)
+        case .notLoggedIn:
+            Button("Open Terminal", action: model.onOpenTerminal).buttonStyle(.popupLarge)
+        default:
+            EmptyView()
         }
     }
 
@@ -416,7 +746,8 @@ private struct ProblemView: View {
     }
 
     private var title: String {
-        switch problem {
+        if note != nil { return "Couldn't rewrite with your note" }
+        return switch problem {
         case .notFound(let p): "\(p.toolName) isn't installed"
         case .notLoggedIn(let p): "\(p.toolName) isn't logged in"
         case .usageLimit(let p): "You've hit your \(p.displayName) usage limit"
@@ -429,6 +760,15 @@ private struct ProblemView: View {
     }
 
     private var explanation: AttributedString {
+        guard note == nil else {
+            return problemExplanation + AttributedString(model.noted == nil
+                ? " Your first versions are still below."
+                : " Your versions are still below.")
+        }
+        return problemExplanation
+    }
+
+    private var problemExplanation: AttributedString {
         switch problem {
         case .notFound(let p):
             try! AttributedString(markdown: "Reword uses \(p.toolName) on this Mac to do the rewriting, but couldn't find the `\(p.command)` command in the usual places.")

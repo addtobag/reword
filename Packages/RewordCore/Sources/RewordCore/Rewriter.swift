@@ -34,8 +34,9 @@ public struct Rewriter: Sendable {
         return trimmed.isEmpty ? provider.defaultModel : trimmed
     }
 
-    /// Arguments for the command. The message itself goes in on stdin.
-    public func arguments() -> [String] {
+    /// Arguments for the command. The message (and any instruction) goes in on stdin, so the owner's
+    /// text never shows in the process list.
+    public func arguments(instruction: String? = nil) -> [String] {
         switch provider {
         case .claude:
             // No tools, no MCP servers, no skills: this keeps each call small and quick (about 2s plus the reply).
@@ -43,7 +44,7 @@ public struct Rewriter: Sendable {
                 "-p",
                 "--output-format", "json",
                 "--model", resolvedModel,
-                "--system-prompt", PromptBuilder.systemPrompt(voice: voice),
+                "--system-prompt", PromptBuilder.systemPrompt(voice: voice, instruction: instruction),
                 "--tools", "",
                 "--strict-mcp-config",
                 "--disable-slash-commands",
@@ -59,14 +60,18 @@ public struct Rewriter: Sendable {
 
     /// What goes in on stdin. `codex exec` has no system prompt flag, so for ChatGPT the instructions
     /// and the message go in together.
-    public func input(for text: String) -> String {
+    public func input(for text: String, instruction: String? = nil) -> String {
         switch provider {
-        case .claude: PromptBuilder.userMessage(text: text)
-        case .chatgpt: PromptBuilder.systemPrompt(voice: voice) + "\n\n" + PromptBuilder.userMessage(text: text)
+        case .claude:
+            PromptBuilder.userMessage(text: text, instruction: instruction)
+        case .chatgpt:
+            PromptBuilder.systemPrompt(voice: voice, instruction: instruction) + "\n\n"
+                + PromptBuilder.userMessage(text: text, instruction: instruction)
         }
     }
 
-    public func rewrite(_ text: String) async throws -> Rewrites {
+    /// `instruction`: the owner's own steer for this run ("make it warmer"); nil or blank for a plain rewrite.
+    public func rewrite(_ text: String, instruction: String? = nil) async throws -> Rewrites {
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw RewriteError.emptyInput
         }
@@ -82,8 +87,8 @@ public struct Rewriter: Sendable {
         do {
             result = try await runner.run(
                 executable: binary,
-                arguments: arguments(),
-                stdin: input(for: text),
+                arguments: arguments(instruction: instruction),
+                stdin: input(for: text, instruction: instruction),
                 environment: env,
                 // Run outside any project so no CLAUDE.md / AGENTS.md is picked up.
                 workingDirectory: FileManager.default.temporaryDirectory,
