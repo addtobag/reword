@@ -43,26 +43,30 @@ public enum RewriteStyle: String, CaseIterable, Sendable, Identifiable {
 /// Everything that can go wrong with a rewrite, with a message the owner can act on.
 public enum RewriteError: Error, Equatable, LocalizedError {
     case emptyInput
-    case claudeNotFound
-    case notLoggedIn
-    case timedOut(seconds: Int)
-    case badResponse(String)
-    case claudeFailed(String)
+    case notFound(Provider)
+    case notLoggedIn(Provider)
+    /// The plan's usage limit or spend cap is reached (only detected for ChatGPT/Codex so far).
+    case usageLimit(Provider)
+    case timedOut(Provider, seconds: Int)
+    case badResponse(Provider, String)
+    case failed(Provider, String)
 
     public var errorDescription: String? {
         switch self {
         case .emptyInput:
             "No text was selected."
-        case .claudeNotFound:
-            "Couldn't find Claude Code. Install it, or set the path to `claude` in Settings."
-        case .notLoggedIn:
-            "Claude Code isn't logged in. Open Terminal, run `claude`, and log in."
-        case .timedOut(let seconds):
-            "Claude took longer than \(seconds) seconds. Try again."
-        case .badResponse(let detail):
-            "Claude sent back something Reword couldn't read. \(detail)"
-        case .claudeFailed(let detail):
-            "Claude Code reported an error: \(detail)"
+        case .notFound(let p):
+            "Couldn't find \(p.toolName). Install it, or set the path to `\(p.command)` in Settings."
+        case .notLoggedIn(let p):
+            "\(p.toolName) isn't logged in. Open Terminal, run `\(p.loginCommand)`, and log in."
+        case .usageLimit(let p):
+            "You've hit your \(p.displayName) usage limit. Try again later."
+        case .timedOut(let p, let seconds):
+            "\(p.displayName) took longer than \(seconds) seconds. Try again."
+        case .badResponse(let p, let detail):
+            "\(p.displayName) sent back something Reword couldn't read. \(detail)"
+        case .failed(let p, let detail):
+            "\(p.toolName) reported an error: \(detail)"
         }
     }
 }

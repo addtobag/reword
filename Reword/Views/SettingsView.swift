@@ -3,7 +3,7 @@ import KeyboardShortcuts
 import RewordCore
 import SwiftUI
 
-/// Settings window: General, My Voice, Claude (design D-92). Values live in SettingsStore.
+/// Settings window: General, My Voice, AI (design D-92). Values live in SettingsStore.
 struct SettingsView: View {
     @Bindable var controller: AppController
     @Bindable var settings: SettingsStore
@@ -16,7 +16,7 @@ struct SettingsView: View {
                 switch controller.settingsTab {
                 case .general: GeneralTab(controller: controller)
                 case .voice: VoiceTab(settings: settings)
-                case .claude: ClaudeTab(controller: controller, settings: settings)
+                case .ai: AITab(controller: controller, settings: settings)
                 }
             }
             .padding(.horizontal, 14)
@@ -146,7 +146,7 @@ private struct VoiceTab: View {
             }
 
             SettingsGroup(title: "Samples of my writing", detail: "\(filled) of \(PromptBuilder.maxSamples)",
-                          footnote: "Two or three real messages work best. Mix chat and email if you can. Only kept on this Mac and sent to Claude with each rewrite.") {
+                          footnote: "Two or three real messages work best. Mix chat and email if you can. Only kept on this Mac and sent to \(settings.provider.displayName) with each rewrite.") {
                 ForEach(0..<PromptBuilder.maxSamples, id: \.self) { i in
                     if i > 0 { Divider() }
                     HStack(alignment: .top, spacing: 8) {
@@ -200,27 +200,34 @@ private struct PlaceholderEditor: View {
     }
 }
 
-// MARK: - Claude
+// MARK: - AI
 
-private struct ClaudeTab: View {
+private struct AITab: View {
     let controller: AppController
     @Bindable var settings: SettingsStore
     @State private var checking = false
 
-    private let models: [(id: String, label: String)] = [
-        ("sonnet", "Sonnet (recommended)"),
-        ("opus", "Opus"),
-        ("haiku", "Haiku"),
-    ]
+    private var provider: Provider { settings.provider }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
+            SettingsGroup(title: "AI") {
+                SettingsRow(title: "Rewrite with", help: "Uses the plan you already pay for, through its app on this Mac. No API key.") {
+                    Picker("", selection: $settings.provider) {
+                        ForEach(Provider.allCases) { Text($0.displayName).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .fixedSize()
+                }
+            }
+
             SettingsGroup(title: "Model") {
-                SettingsRow(title: "Model", help: "Sonnet is best at keeping your voice. Haiku is quicker but less careful.") {
-                    Picker("", selection: $settings.model) {
-                        ForEach(models, id: \.id) { Text($0.label).tag($0.id) }
-                        if !models.contains(where: { $0.id == settings.model }) {
-                            Text(settings.model).tag(settings.model)
+                SettingsRow(title: "Model", help: modelHelp) {
+                    Picker("", selection: $settings.activeModel) {
+                        ForEach(provider.models, id: \.id) { Text($0.label).tag($0.id) }
+                        if !provider.models.contains(where: { $0.id == settings.activeModel }) {
+                            Text(settings.activeModel).tag(settings.activeModel)
                         }
                     }
                     .labelsHidden()
@@ -228,25 +235,24 @@ private struct ClaudeTab: View {
                 }
             }
 
-            SettingsGroup(title: "Claude Code",
-                          footnote: "Reword uses your existing Claude subscription through Claude Code. No API key, no extra cost. Each rewrite usually takes 3 to 8 seconds.") {
+            SettingsGroup(title: provider.toolName, footnote: toolFootnote) {
                 VStack(alignment: .leading, spacing: 8) {
                     VStack(alignment: .leading, spacing: 2) {
-                        (Text("Location of the ") + Text("claude").font(.system(size: Theme.body, design: .monospaced)) + Text(" command"))
+                        (Text("Location of the ") + Text(provider.command).font(.system(size: Theme.body, design: .monospaced)) + Text(" command"))
                             .font(.system(size: Theme.body))
-                        Text(settings.claudePath.isEmpty
+                        Text(settings.activePath.isEmpty
                              ? "Found automatically. Only change this if you installed it somewhere unusual."
                              : "Set by you. Use Find again to go back to finding it automatically.")
                             .font(.system(size: Theme.small)).foregroundStyle(Theme.text2)
                     }
                     HStack(spacing: 6) {
-                        TextField("", text: $settings.claudePath, prompt: Text(foundPath ?? "Not found"))
+                        TextField("", text: $settings.activePath, prompt: Text(foundPath ?? "Not found"))
                             .font(.system(size: Theme.body, design: .monospaced))
                             .textFieldStyle(.roundedBorder)
                             .onSubmit { recheck() }
                         Button("Choose…", action: choose)
                         Button("Find again") {
-                            settings.claudePath = ""
+                            settings.activePath = ""
                             recheck()
                         }
                     }
@@ -270,11 +276,28 @@ private struct ClaudeTab: View {
                 .padding(9)
             }
         }
-        .onAppear { if controller.claudeHealth == nil { recheck() } }
+        .onAppear { if controller.health(for: provider) == nil { recheck() } }
+        .onChange(of: settings.provider) { recheck() }
+    }
+
+    private var modelHelp: String {
+        switch provider {
+        case .claude: "Sonnet is best at keeping your voice. Haiku is quicker but less careful."
+        case .chatgpt: "Sol is a good balance. Luna is quicker but less careful. Astra is the strongest."
+        }
+    }
+
+    private var toolFootnote: String {
+        switch provider {
+        case .claude:
+            "Reword uses your existing Claude subscription through Claude Code. No API key, no extra cost. Each rewrite usually takes 3 to 8 seconds."
+        case .chatgpt:
+            "Reword uses your ChatGPT plan through OpenAI's Codex, signed in with Sign in with ChatGPT. No API key, no extra cost. Install Codex, then run codex login in Terminal."
+        }
     }
 
     private var foundPath: String? {
-        ClaudeLocator().locate().map { abbreviate($0.path) }
+        BinaryLocator().locate(provider).map { abbreviate($0.path) }
     }
 
     private func abbreviate(_ path: String) -> String {
@@ -283,13 +306,13 @@ private struct ClaudeTab: View {
     }
 
     private var health: (text: String, color: Color) {
-        switch controller.claudeHealth {
+        switch controller.health(for: provider) {
         case .ready(_, let version)?:
             return ("Found and logged in" + (version.map { " · version \($0)" } ?? ""), Theme.green)
         case .notLoggedIn?:
-            return ("Found, but not logged in. Run claude in Terminal to sign in.", Theme.orange)
+            return ("Found, but not logged in. Run \(provider.loginCommand) in Terminal to sign in.", Theme.orange)
         case .notFound?:
-            return (settings.claudePath.isEmpty ? "Not found. Install Claude Code or choose where it is." : "Nothing at that location.", Theme.red)
+            return (settings.activePath.isEmpty ? "Not found. Install \(provider.toolName) or choose where it is." : "Nothing at that location.", Theme.red)
         case .unknown(_, let detail)?:
             return (detail, Theme.orange)
         case nil:
@@ -300,7 +323,7 @@ private struct ClaudeTab: View {
     private func recheck() {
         checking = true
         Task {
-            await controller.refreshClaudeHealth()
+            await controller.refreshHealth(settings)
             checking = false
         }
     }
@@ -311,9 +334,9 @@ private struct ClaudeTab: View {
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = false
         panel.showsHiddenFiles = true
-        panel.message = "Choose the claude command"
+        panel.message = "Choose the \(provider.command) command"
         if panel.runModal() == .OK, let url = panel.url {
-            settings.claudePath = abbreviate(url.path)
+            settings.activePath = abbreviate(url.path)
             recheck()
         }
     }

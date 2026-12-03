@@ -17,7 +17,7 @@ public struct ProcessTimedOut: Error {}
 
 public struct ProcessLaunchFailed: Error, LocalizedError {
     public let code: Int32
-    public var errorDescription: String? { "Couldn't start Claude Code (\(String(cString: strerror(code))))." }
+    public var errorDescription: String? { "Couldn't start it (\(String(cString: strerror(code))))." }
 }
 
 /// Runs a command and returns its output. A protocol so the Rewriter can be tested without `claude`.

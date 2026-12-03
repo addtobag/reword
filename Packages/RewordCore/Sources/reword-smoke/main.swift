@@ -2,8 +2,9 @@ import Foundation
 import RewordCore
 
 // Runs the real Rewriter once. Text comes from stdin.
-// Usage: echo "hey can u send me that" | swift run reword-smoke [--model sonnet] [--note "UK English, casual"]
-var model = Rewriter.defaultModel
+// Usage: echo "hey can u send me that" | swift run reword-smoke [--provider claude|chatgpt] [--model sonnet] [--note "UK English, casual"]
+var provider = Provider.claude
+var model: String?
 var note = ""
 var args = Array(CommandLine.arguments.dropFirst())
 while !args.isEmpty {
@@ -11,10 +12,11 @@ while !args.isEmpty {
     guard let value = args.first else { break }
     args.removeFirst()
     if flag == "--model" { model = value } else if flag == "--note" { note = value }
+    else if flag == "--provider", let p = Provider(rawValue: value) { provider = p }
 }
 
 let input = String(decoding: FileHandle.standardInput.readDataToEndOfFile(), as: UTF8.self)
-let rewriter = Rewriter(model: model, voice: VoiceProfile(styleNote: note))
+let rewriter = Rewriter(provider: provider, model: model, voice: VoiceProfile(styleNote: note))
 let start = Date()
 do {
     let r = try await rewriter.rewrite(input)

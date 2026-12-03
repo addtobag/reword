@@ -24,13 +24,18 @@ highlight text in: Mail, Outlook, Teams, Slack, your browser.
 - **Concise**: the same, tighter.
 - **Detailed**: a little fuller where the original was too brief.
 
-Rewriting runs through [Claude Code](https://claude.com/claude-code) on your Mac, so it uses the Claude
-subscription you already have. No API key, no account, no tracking.
+Rewriting uses the AI plan you already have, through its command line tool on your Mac: **Claude** through
+[Claude Code](https://claude.com/claude-code), or **ChatGPT** through OpenAI's
+[Codex](https://github.com/openai/codex) signed in with your ChatGPT account. Pick one in Settings → AI.
+No API key, no account, no tracking.
 
 ## Install
 
-1. **Install Claude Code** if you haven't ([setup guide](https://docs.claude.com/en/docs/claude-code/setup)),
-   then run `claude` once in Terminal and sign in.
+1. **Install the tool for your AI** if you haven't:
+   - **Claude**: install Claude Code ([setup guide](https://docs.claude.com/en/docs/claude-code/setup)), then
+     run `claude` once in Terminal and sign in.
+   - **ChatGPT**: install Codex ([instructions](https://github.com/openai/codex)), then run `codex login` in
+     Terminal and choose **Sign in with ChatGPT**. Then choose ChatGPT in Reword's Settings → AI.
 2. **[Download Reword.zip](https://github.com/addtobag/reword/releases/latest/download/Reword.zip)**, open it,
    and drag **Reword** into your **Applications** folder.
 3. **Open Reword.** The first time, macOS says it can't check the app. Click **Done**, then go to
@@ -67,21 +72,30 @@ Settings (from the menu, or **⌘,** while the menu is open):
 - **General**: the shortcut, start at login, Accessibility status.
 - **My Voice**: a few lines on how you write, and up to three real messages you've sent. These are sent
   with every rewrite so it matches how you sound.
-- **Claude**: model (Sonnet by default), where the `claude` command is, and a login check.
+- **AI**: Claude or ChatGPT, the model (Sonnet or GPT-6.2 Sol by default), where the `claude` or `codex`
+  command is, and a login check. Each keeps its own model and location.
 
 <p align="center">
   <img src="docs/screens/settings-my-voice.png" width="600" alt="My Voice settings">
 </p>
 
-Only your settings are saved, on your Mac. Your text goes to Claude to be rewritten and isn't stored.
-Reword runs `claude` with no tools, no MCP servers and no user or project settings, so your Claude Code
-hooks never see your text and your CLAUDE.md files don't change how it writes.
+<p align="center">
+  <img src="docs/screens/settings-ai-chatgpt.png" width="600" alt="AI settings with ChatGPT chosen">
+</p>
+
+Only your settings are saved, on your Mac. Your text goes to Claude or ChatGPT to be rewritten and isn't
+stored by Reword. Reword runs `claude` with no tools, no MCP servers and no user or project settings, so
+your Claude Code hooks never see your text and your CLAUDE.md files don't change how it writes. It runs
+`codex` the same way: no tools or web search, no config.toml, no AGENTS.md, and no session or history
+saved. The ChatGPT side hasn't yet been tried against a real Codex install, so please open an issue if it misbehaves.
 
 ## Troubleshooting
 
-- **"Claude Code not found"**: open Settings → Claude and set where the `claude` command is. Run
-  `which claude` in Terminal to find it.
-- **"Not logged in"**: run `claude` in Terminal and sign in.
+- **"Claude Code not found"** or **"Codex not found"**: open Settings → AI and set where the `claude` or
+  `codex` command is. Run `which claude` or `which codex` in Terminal to find it.
+- **"Not logged in"**: run `claude` (or `codex login`, then Sign in with ChatGPT) in Terminal.
+- **"You've hit your ChatGPT usage limit"**: your plan's limit is used up for now. Wait for it to reset,
+  or switch to Claude in Settings → AI.
 - **The shortcut stopped working after an update**: macOS may treat a new version as a new app. In
   Privacy & Security → Accessibility, remove Reword with the − button and turn it on again.
 
@@ -105,8 +119,9 @@ open /Applications/Reword.app
 ### Tests
 
 ```sh
-scripts/test.sh     # unit tests: prompt building, JSON parsing, error handling, settings
+scripts/test.sh     # unit tests: prompt building, Claude and Codex output, error handling, settings
 echo "hey can u send me the deck by fri, cheers" | scripts/smoke.sh   # one real rewrite via claude
+echo "hey can u send me the deck by fri" | scripts/smoke.sh --provider chatgpt   # ...or via codex
 scripts/snapshot.sh docs/screens                                       # renders every screen to PNGs
 ```
 
@@ -119,8 +134,9 @@ at the latest release's `Reword.zip`.
 ### How it fits together
 
 - `Packages/RewordCore`: everything that can be tested without the UI. `PromptBuilder` (voice rules,
-  style note, samples), `Rewriter` (runs `claude -p --output-format json` once for all three versions,
-  25 second limit), `ResponseParser`, `ClaudeLocator`, `ClaudeHealth`, `SettingsStore`.
+  style note, samples), `Rewriter` (runs `claude -p --output-format json` or `codex exec --json` once for
+  all three versions, 25 second limit), `Provider`, `ResponseParser` (Claude), `CodexCLI` (Codex flags and
+  output), `BinaryLocator`, `ProviderHealth`, `SettingsStore`.
 - `Reword/App`: the app. `AppController` runs the flow; `PopupPanel` is the floating window.
 - `Reword/Services`: clipboard save/restore, ⌘C/⌘V, Accessibility, start at login.
 - `Reword/Views`: all the screens. Colours and sizes are in `Theme.swift`.

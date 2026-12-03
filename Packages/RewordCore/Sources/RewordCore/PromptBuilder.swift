@@ -20,7 +20,7 @@ public struct VoiceProfile: Equatable, Sendable {
     }
 }
 
-/// Builds the system prompt and user message sent to `claude -p`.
+/// Builds the system prompt and user message sent to `claude -p` (or, joined together, to `codex exec`).
 public enum PromptBuilder {
     public static let maxSamples = 3
 

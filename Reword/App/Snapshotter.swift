@@ -28,15 +28,28 @@ enum Snapshotter {
         await popup("popup-loading", .loading(started: Date().addingTimeInterval(-2)))
         await popup("popup-three-versions", .loaded(sample, took: 4.1))
         await popup("popup-three-versions-dark", .loaded(sample, took: 4.1), dark: true)
-        await popup("popup-error-claude-code-not-found", .failed(.claudeNotFound))
-        await popup("popup-error-not-logged-in", .failed(.notLoggedIn))
-        await popup("popup-error-timed-out", .failed(.timedOut(seconds: 25)))
+        await popup("popup-error-claude-code-not-found", .failed(.notFound(.claude)))
+        await popup("popup-error-not-logged-in", .failed(.notLoggedIn(.claude)))
+        await popup("popup-error-timed-out", .failed(.timedOut(.claude, seconds: 25)))
+        await popup("popup-error-chatgpt-codex-not-found", .failed(.notFound(.chatgpt)))
+        await popup("popup-error-chatgpt-not-logged-in", .failed(.notLoggedIn(.chatgpt)))
+        await popup("popup-error-chatgpt-timed-out", .failed(.timedOut(.chatgpt, seconds: 25)))
+        await popup("popup-error-chatgpt-usage-limit", .failed(.usageLimit(.chatgpt)))
         model.original = ""
         await popup("popup-error-no-selection", .failed(.noSelection))
         await popup("popup-error-could-not-paste", .failed(.couldNotPaste(appName: "Teams")))
 
+        // The controller's store is a throwaway one in snapshot runs; start it from the defaults.
+        controller.settings.provider = .claude
+        controller.settings.model = Provider.claude.defaultModel
+        controller.settings.chatgptModel = Provider.chatgpt.defaultModel
         controller.previewAccessibility(true)
         await render(menu(controller), name: "menu-bar-menu-ready", folder: folder)
+        // ChatGPT chosen. Shows the real check on this Mac (e.g. "Codex not found" if it isn't installed).
+        controller.settings.provider = .chatgpt
+        await controller.refreshHealth()
+        await render(menu(controller), name: "menu-bar-menu-chatgpt", folder: folder)
+        controller.settings.provider = .claude
         controller.previewAccessibility(false)
         await render(menu(controller), name: "menu-bar-menu-accessibility-missing", folder: folder)
 
@@ -53,7 +66,7 @@ enum Snapshotter {
             "Morning all, quick one. The client's moved the deadline to the 14th so we've got a bit more breathing room. I'd still like the first draft by Friday if poss though. Shout if that's a problem.",
             "",
         ]
-        await controller.refreshClaudeHealth()
+        await controller.refreshHealth(store)
 
         controller.previewAccessibility(false)
         controller.settingsTab = .general
@@ -65,9 +78,13 @@ enum Snapshotter {
         controller.settingsTab = .voice
         await renderWindow(SettingsView(controller: controller, settings: store), title: "My Voice",
                            name: "settings-my-voice", folder: folder)
-        controller.settingsTab = .claude
-        await renderWindow(SettingsView(controller: controller, settings: store), title: "Claude",
-                           name: "settings-claude", folder: folder)
+        controller.settingsTab = .ai
+        await renderWindow(SettingsView(controller: controller, settings: store), title: "AI",
+                           name: "settings-ai-claude", folder: folder)
+        store.provider = .chatgpt
+        await controller.refreshHealth(store)
+        await renderWindow(SettingsView(controller: controller, settings: store), title: "AI",
+                           name: "settings-ai-chatgpt", folder: folder)
 
         defaults.removePersistentDomain(forName: suite)
         controller.previewAccessibility(nil)
