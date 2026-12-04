@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/screens/popup-three-versions.png" width="526" alt="The Reword popup showing Polished, Concise and Detailed versions">
+  <img src="docs/promo/reword-1.png" width="600" alt="Text highlighted in a chat app, with the Reword popup showing Polished, Concise and Detailed versions">
 </p>
 
 Reword is a small menu bar app. It fixes grammar, spelling and clumsy wording, but keeps your words and
@@ -23,6 +23,10 @@ highlight text in: Mail, Outlook, Teams, Slack, your browser.
 - **Polished**: grammar and spelling fixed, as close to what you wrote as possible.
 - **Concise**: the same, tighter.
 - **Detailed**: a little fuller where the original was too brief.
+
+<p align="center">
+  <img src="docs/promo/reword-2.png" width="600" alt="A messy email draft and the Polished version Reword gives back">
+</p>
 
 Rewriting uses the AI plan you already have, through its command line tool on your Mac: **Claude** through
 [Claude Code](https://claude.com/claude-code), or **ChatGPT** through OpenAI's
@@ -82,7 +86,7 @@ Settings (from the menu, or **⌘,** while the menu is open):
   command is, and a login check. Each keeps its own model and location.
 
 <p align="center">
-  <img src="docs/screens/settings-my-voice.png" width="820" alt="My Voice settings">
+  <img src="docs/promo/reword-3.png" width="600" alt="My Voice settings and a rewrite with the note make it warmer">
 </p>
 
 <p align="center">
